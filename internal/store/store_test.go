@@ -1,0 +1,149 @@
+package store
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+type testData struct {
+	N int `json:"n"`
+}
+
+func newTestDataStore(t *testing.T, n int) (*Store[testData], string) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "store.json")
+	raw, err := json.Marshal(testData{N: n})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return &Store[testData]{Path: path}, path
+}
+
+func TestMisuseSentinels(t *testing.T) {
+	s, _ := newTestDataStore(t, 1)
+
+	if err := s.unlock(true); !errors.Is(err, ErrNotLocked) {
+		t.Errorf("unlock of unlocked store = %v, want ErrNotLocked", err)
+	}
+	if err := s.lock(); err != nil {
+		t.Fatalf("lock: %v", err)
+	}
+	if err := s.lock(); !errors.Is(err, ErrAlreadyLocked) {
+		t.Errorf("double lock = %v, want ErrAlreadyLocked", err)
+	}
+	if err := s.unlock(true); err != nil {
+		t.Fatalf("unlock: %v", err)
+	}
+	if err := s.unlock(true); !errors.Is(err, ErrNotLocked) {
+		t.Errorf("second unlock = %v, want ErrNotLocked", err)
+	}
+
+	// The store may be re-locked after an unlock cycle.
+	if err := s.lock(); err != nil {
+		t.Fatalf("re-lock: %v", err)
+	}
+	if err := s.unlock(true); err != nil {
+		t.Fatalf("re-unlock: %v", err)
+	}
+}
+
+// TestRewriteInPlace pins the write-back mechanics: unlock must truncate and
+// rewrite the locked inode, never append. An appended second document would
+// be invisible to the next load (which decodes the first one) — mutations
+// silently lost, the file growing forever.
+func TestRewriteInPlace(t *testing.T) {
+	s, path := newTestDataStore(t, 1)
+
+	if err := s.lock(); err != nil {
+		t.Fatalf("lock: %v", err)
+	}
+	s.Data.N = 42
+	if err := s.unlock(true); err != nil {
+		t.Fatalf("unlock: %v", err)
+	}
+
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	var v testData
+	if err := dec.Decode(&v); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if v.N != 42 {
+		t.Errorf("reloaded N = %d, want 42", v.N)
+	}
+	var extra any
+	if err := dec.Decode(&extra); err != io.EOF {
+		t.Errorf("file holds more than one document, second decode = %v", err)
+	}
+}
+
+// TestUnlockUnmodifiedSkipsWriteBack pins the read path: an unmodified
+// unlock must leave the file byte-identical — no rewrite, and mutations to
+// Data are discarded. The byte comparison catches a rewrite even of
+// unchanged content (Encode appends a newline json.Marshal does not): with
+// file watchers (inotify) consuming the store, a read that rewrites would
+// retrigger them and feed back into the reconcile that caused the read.
+func TestUnlockUnmodifiedSkipsWriteBack(t *testing.T) {
+	s, path := newTestDataStore(t, 1)
+
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := s.lock(); err != nil {
+		t.Fatalf("lock: %v", err)
+	}
+	s.Data.N = 42
+	if err := s.unlock(false); err != nil {
+		t.Fatalf("unlock: %v", err)
+	}
+
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before, after) {
+		t.Errorf("unmodified unlock rewrote the store: %q -> %q", before, after)
+	}
+
+	if err := s.lock(); err != nil {
+		t.Fatalf("re-lock: %v", err)
+	}
+	defer s.unlock(false)
+	if s.Data.N != 1 {
+		t.Errorf("discarded mutation persisted: N = %d, want 1", s.Data.N)
+	}
+}
+
+// TestFailedLoadLeavesFileUntouched: a store that fails to decode is unusable
+// but must be left byte-identical on disk (and released — retrying must fail
+// identically instead of blocking on a leaked flock).
+func TestFailedLoadLeavesFileUntouched(t *testing.T) {
+	s, path := newTestDataStore(t, 1)
+
+	corrupt := []byte("{corrupt")
+	if err := os.WriteFile(path, corrupt, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	for i := range 2 {
+		if err := s.lock(); err == nil {
+			t.Fatalf("lock #%d of corrupt store: expected error, got nil", i)
+		}
+	}
+	if got, err := os.ReadFile(path); err != nil || !bytes.Equal(got, corrupt) {
+		t.Errorf("corrupt file modified by failed load: %q", got)
+	}
+}

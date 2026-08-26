@@ -1,0 +1,56 @@
+# inisix
+
+An experimental IPv6-only, overlay-less network plugin for IronCore hypervisors.
+
+## IronCore Network Interface
+
+To decouple itself from the providers of IronCore, inisix defines the [IronCore
+Network Interface (INI)](ini). It is an adaptation of the [Container Networking
+Interface (CNI)](cni) made to serve the networking needs of IronCore hypervisors.
+See the linked specification for details on its operation.
+
+## Configuration
+
+Before launching the plugin the prefix store needs be initialized via `inisix
+init prefix $PREFIX $SIZE`. When called during normal operation the mode is
+selected by the environment variable `INISIX_MODE` which supports `tap` and
+`vf`. Though the `vf` mode is incomplete.
+
+## Operation
+
+When called by a hypervisor to create a new network interface for a guest the
+plugin creates the tap device with multi-queue support and allocates a prefix
+from the available IPv6 address space. It then configures a route in the kernel
+to send traffic for that prefix into the tap device.
+
+Once the guest boots, the hypervisor should be configured to send the guest a
+router advertisement with the managed flag set. For example systemd-networkd:
+
+```
+[Match]
+Name=isx-*
+
+[Network]
+IPv6SendRA=yes
+
+[IPv6SendRA]
+Managed=yes
+```
+
+
+This will cause the guest to start the DHCPv6 flow. `inisixd` listens on all
+links managed by `inisix` for DHCPv6 packets and responds with the prefix
+allocated to the link. If the client requests just a single IP address, like
+most systems will, it sends the first non-zero address, e.g. `$prefix::1`.
+
+On tear-down the tap device is removed again which also cleans up the associated
+route. `inisixd` will close its listener and the prefix will be returned to the
+pool.
+
+## Future Work
+
+* ACLs for anti-spoof.
+* Custom ACLs.
+
+[ini]: ./docs/INI.md
+[cni]: https://github.com/containernetworking/cni
