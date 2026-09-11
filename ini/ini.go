@@ -1,32 +1,50 @@
 package ini
 
-import "net/netip"
+import (
+	"fmt"
+	"net/netip"
+	"regexp"
+	"strings"
+)
+
+// labelRE matches one DNS label of the hostname grammar.
+var labelRE = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
+
+func ValidateHostname(hostname string) error {
+	if hostname == "" {
+		return nil
+	}
+	if len(hostname) > 253 {
+		return fmt.Errorf("invalid hostname %q: longer than 253 octets", hostname)
+	}
+	for _, label := range strings.Split(hostname, ".") {
+		if !labelRE.MatchString(label) {
+			return fmt.Errorf("invalid hostname %q: bad label %q", hostname, label)
+		}
+	}
+	return nil
+}
 
 type CmdAdd struct {
-	Name string `json:"name"`
+	Name     string `json:"name"`
+	Hostname string `json:"hostname,omitempty"`
 }
 
 type CmdDel struct {
 	Name string `json:"name"`
 }
 
-// ResultAdd is the ADD result of INI.md §5: exactly one device member —
-// Tap or VF — identifying the prepared host device, plus the delegated
-// prefix.
 type ResultAdd struct {
-	Tap    *ResultTap   `json:"tap,omitempty"`
-	VF     *ResultVF    `json:"vf,omitempty"`
-	Prefix netip.Prefix `json:"prefix"`
+	Tap      *ResultTap     `json:"tap,omitempty"`
+	VF       *ResultVF      `json:"vf,omitempty"`
+	Prefixes []netip.Prefix `json:"prefixes"`
+	IPs      []netip.Addr   `json:"ips"`
 }
 
-// ResultTap identifies a tap device the hypervisor attaches to the guest.
 type ResultTap struct {
 	Name string `json:"name"`
 }
 
-// ResultVF identifies an SR-IOV virtual function the hypervisor passes
-// through to the guest. inisix does not implement SR-IOV attachments yet;
-// the member pins the result schema (INI.md §5).
 type ResultVF struct {
 	PCIAddress string `json:"pci-address"`
 }

@@ -5,6 +5,7 @@ package tap
 import (
 	"errors"
 	"net"
+	"net/netip"
 	"syscall"
 
 	"go.moehl.dev/ironcore/inisix/ini"
@@ -16,7 +17,8 @@ import (
 // Add prepares host networking for an attachment (INI.md §5, host networking
 // model in docs/host-networking.md): the tap device, the delegated prefix,
 // the link-local gateway address on the device and the host route for the
-// prefix.
+// prefix. The result reports the delegated prefix and the guest's primary
+// address (store.BindingAddr), the one the DHCPv6 server hands out (IA_NA).
 //
 // Idempotent per name: an ADD for an attachment that is already (partially)
 // set up succeeds, restoring whatever pieces are missing, and returns the
@@ -26,7 +28,7 @@ func Add(cmd ini.CmdAdd) (res ini.ResultAdd, err error) {
 	// 1. Allocate the delegated prefix. Allocation is idempotent per name,
 	// so a repeated ADD reports the prefix of the existing attachment and a
 	// leftover allocation from a previously failed ADD is reused.
-	store, err := store.LoadPrefix(store.PrefixPath())
+	prefixStore, err := store.LoadPrefix(store.PrefixPath())
 	if err != nil {
 		return ini.ResultAdd{}, err
 	}
@@ -52,7 +54,7 @@ func Add(cmd ini.CmdAdd) (res ini.ResultAdd, err error) {
 		return ini.ResultAdd{}, err
 	}
 
-	prefix, err := store.Allocate(name)
+	prefix, err := prefixStore.Allocate(name, cmd.Hostname)
 	if err != nil {
 		return ini.ResultAdd{}, err
 	}
@@ -71,8 +73,9 @@ func Add(cmd ini.CmdAdd) (res ini.ResultAdd, err error) {
 	}
 
 	return ini.ResultAdd{
-		Tap:    &ini.ResultTap{Name: name},
-		Prefix: prefix,
+		Tap:      &ini.ResultTap{Name: name},
+		Prefixes: []netip.Prefix{prefix},
+		IPs:      []netip.Addr{store.BindingAddr(prefix)},
 	}, nil
 }
 

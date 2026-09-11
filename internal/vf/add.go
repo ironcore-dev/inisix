@@ -3,6 +3,7 @@ package vf
 import (
 	"errors"
 	"net"
+	"net/netip"
 	"syscall"
 
 	"go.moehl.dev/ironcore/inisix/ini"
@@ -32,7 +33,7 @@ func Add(cmd ini.CmdAdd) (ini.ResultAdd, error) {
 		return ini.ResultAdd{}, err
 	}
 
-	prefix, err := prefixStore.Allocate(rep)
+	prefix, err := prefixStore.Allocate(rep, cmd.Hostname)
 	if err != nil {
 		return ini.ResultAdd{}, err
 	}
@@ -53,6 +54,7 @@ func Add(cmd ini.CmdAdd) (ini.ResultAdd, error) {
 		VF: &ini.ResultVF{
 			PCIAddress: vf,
 		},
-		Prefix: prefix,
+		Prefixes: []netip.Prefix{prefix},
+		IPs:      []netip.Addr{store.BindingAddr(prefix)},
 	}, nil
 }

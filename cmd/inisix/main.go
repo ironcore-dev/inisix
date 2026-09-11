@@ -64,7 +64,8 @@ func Main() (err error) {
 }
 
 // protocol executes one INI invocation: the command from INI_COMMAND, one
-// JSON object {"name": "..."} on stdin, the result on stdout.
+// JSON object {"name": "...", "hostname": "..."} on stdin, the result on
+// stdout.
 func protocol(cmd string) error {
 	var (
 		add func(ini.CmdAdd) (ini.ResultAdd, error)
@@ -80,7 +81,8 @@ func protocol(cmd string) error {
 	}
 
 	var in struct {
-		Name string `json:"name"`
+		Name     string `json:"name"`
+		Hostname string `json:"hostname"`
 	}
 	err := json.NewDecoder(os.Stdin).Decode(&in)
 	if err != nil {
@@ -94,7 +96,10 @@ func protocol(cmd string) error {
 	enc.SetIndent("", "  ")
 	switch cmd {
 	case "ADD":
-		res, err := add(ini.CmdAdd{Name: in.Name})
+		if err := ini.ValidateHostname(in.Hostname); err != nil {
+			return err
+		}
+		res, err := add(ini.CmdAdd{Name: in.Name, Hostname: in.Hostname})
 		if err != nil {
 			return err
 		}
@@ -176,7 +181,7 @@ func usage() {
 	fmt.Fprintf(os.Stderr, `inisix - INI (IronCore Network Interface) plugin, see INI.md
 
 Runtime invocation:
-  INI_COMMAND=ADD inisix <<<'{"name":"<attachment-name>"}'
+  INI_COMMAND=ADD inisix <<<'{"name":"<attachment-name>","hostname":"<machine-name>"}'
   INI_COMMAND=DEL inisix <<<'{"name":"<attachment-name>"}'
 
 Operator commands:

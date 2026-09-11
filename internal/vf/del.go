@@ -27,12 +27,13 @@ func Del(cmd ini.CmdDel) error {
 		return err
 	}
 
-	prefix, err := prefixStore.Get(rep)
+	rec, err := prefixStore.Get(rep)
 	if err != nil {
 		return err
 	}
 
-	if prefix != nil {
+	if rec != nil {
+		prefix := rec.Prefix
 		err = netlink.RouteDel(&netlink.Route{
 			Dst: &net.IPNet{
 				IP:   prefix.Addr().AsSlice(),

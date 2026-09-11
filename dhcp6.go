@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -15,10 +16,11 @@ import (
 	"github.com/insomniacslk/dhcp/dhcpv6"
 	"github.com/insomniacslk/dhcp/dhcpv6/server6"
 	"github.com/insomniacslk/dhcp/iana"
+	"github.com/insomniacslk/dhcp/rfc1035label"
 )
 
 // Lifetimes handed to guests. T1/T2 stay zero so clients fall back to the
-// defaults of 0.5/0.8 times the preferred lifetime (RFC 8415 §21.4, §14.2).
+// defaults of 0.5/0.8 times the preferred lifetime.
 const (
 	preferredLifetime = time.Hour
 	validLifetime     = 2 * time.Hour
@@ -27,6 +29,8 @@ const (
 var duid = &dhcpv6.DUIDUUID{UUID: [16]byte{0x0C, 0x1F, 0x07, 0x5D, 0x78, 0x44, 0x43, 0x51, 0xB9, 0x35, 0x21, 0xA9, 0xFB, 0x2D, 0x43, 0x1E}}
 
 type DHCP6Server struct {
+	DNSServers []netip.Addr
+
 	mu      sync.Mutex
 	servers map[string]*server6.Server
 
@@ -172,11 +176,11 @@ func (s *DHCP6Server) handle(link string, conn net.PacketConn, peer net.Addr, m 
 		return
 	}
 
-	prefix, err := s.store.Get(link)
+	rec, err := s.store.Get(link)
 	if err != nil {
 		slog.Error("unable to retrieve prefix for link", "link", link, "peer", peer, "error", err)
 		return
-	} else if prefix == nil {
+	} else if rec == nil {
 		slog.Info("no prefix found for link", "link", link, "peer", peer)
 		return
 	}
@@ -192,7 +196,8 @@ func (s *DHCP6Server) handle(link string, conn net.PacketConn, peer net.Addr, m 
 			resp, err = dhcpv6.NewAdvertiseFromSolicit(msg, dhcpv6.WithServerID(duid))
 		}
 		if err == nil {
-			addBindings(msg, resp, *prefix)
+			addBindings(msg, resp, rec.Prefix)
+			s.addConfig(msg, resp, rec.Hostname)
 		}
 	case dhcpv6.MessageTypeRequest, dhcpv6.MessageTypeRenew, dhcpv6.MessageTypeRebind:
 		if sid := msg.Options.ServerID(); sid != nil && !sid.Equal(duid) {
@@ -200,7 +205,8 @@ func (s *DHCP6Server) handle(link string, conn net.PacketConn, peer net.Addr, m 
 		}
 		resp, err = dhcpv6.NewReplyFromMessage(msg, dhcpv6.WithServerID(duid))
 		if err == nil {
-			addBindings(msg, resp, *prefix)
+			addBindings(msg, resp, rec.Prefix)
+			s.addConfig(msg, resp, rec.Hostname)
 		}
 	case dhcpv6.MessageTypeConfirm:
 		for _, na := range msg.Options.IANA() {
@@ -210,7 +216,7 @@ func (s *DHCP6Server) handle(link string, conn net.PacketConn, peer net.Addr, m 
 					continue
 				}
 				ip, ok := netip.AddrFromSlice(iaAddr.IPv6Addr)
-				if !ok || !prefix.Contains(ip) {
+				if !ok || !rec.Prefix.Contains(ip) {
 					return
 				}
 			}
@@ -221,16 +227,16 @@ func (s *DHCP6Server) handle(link string, conn net.PacketConn, peer net.Addr, m 
 	case dhcpv6.MessageTypeRelease, dhcpv6.MessageTypeDecline:
 		if msg.Type() == dhcpv6.MessageTypeDecline {
 			slog.Warn("client declined an address, possible duplicate on link",
-				"link", link, "prefix", prefix, "peer", peer)
+				"link", link, "prefix", rec.Prefix, "peer", peer)
 		}
 		resp, err = dhcpv6.NewReplyFromMessage(msg,
 			dhcpv6.WithServerID(duid),
 			dhcpv6.WithOption(&dhcpv6.OptStatusCode{StatusCode: iana.StatusSuccess}))
 	case dhcpv6.MessageTypeInformationRequest:
-		// Stateless request: config options only, bindings are forbidden
-		// here (RFC 8415 §18.3.6). DNS currently rides along via RA/RDNSS;
-		// add options once the O-flag story materializes.
 		resp, err = dhcpv6.NewReplyFromMessage(msg, dhcpv6.WithServerID(duid))
+		if err == nil {
+			s.addConfig(msg, resp, rec.Hostname)
+		}
 	default:
 		return
 	}
@@ -246,12 +252,57 @@ func (s *DHCP6Server) handle(link string, conn net.PacketConn, peer net.Addr, m 
 	}
 }
 
-// addBindings mirrors the client's identity associations into the reply:
-// each IA_NA receives the binding address, each IA_PD the whole delegated
-// prefix, so guests that request prefix delegation can carve addresses for
-// nested workloads themselves.
+// Client FQDN option flags (RFC 4704 §4.1).
+const (
+	fqdnFlagS = 1 << iota // the server performs AAAA updates
+	fqdnFlagO             // the server overrode the client's preference
+	fqdnFlagN             // the server performs no DNS updates at all
+)
+
+// addConfig attaches the guest configuration to a response: DNS servers and
+// the host name. It never adds bindings, so it is safe for the stateless
+// InformationRequest flow too.
+func (s *DHCP6Server) addConfig(msg, resp *dhcpv6.Message, hostname string) {
+	for _, opt := range serverOptions(s.DNSServers, hostname, msg.Options.FQDN()) {
+		resp.AddOption(opt)
+	}
+}
+
+// serverOptions builds the configuration options announced to guests for DNS
+// servers and the hostname via the FQDN option. If no DNS / hostname is
+// configured the respective optios are omitted.
+func serverOptions(dnsServers []netip.Addr, hostname string, clientFQDN *dhcpv6.OptFQDN) []dhcpv6.Option {
+	var opts []dhcpv6.Option
+	if len(dnsServers) > 0 {
+		ips := make([]net.IP, 0, len(dnsServers))
+		for _, s := range dnsServers {
+			ips = append(ips, net.IP(s.AsSlice()))
+		}
+		opts = append(opts, dhcpv6.OptDNS(ips...))
+	}
+	if hostname != "" {
+		var flags uint8 = fqdnFlagN
+		if clientFQDN != nil && clientFQDN.Flags&fqdnFlagS != 0 {
+			// S=1 from the client indicates that the client wants us to update
+			// DNS which we cannot do. If we overrule a clients S flag we need
+			// to send back O=1 to inform the client of that decision, see
+			// RFC 4707 section 6.
+			flags |= fqdnFlagO
+		}
+		opts = append(opts, &dhcpv6.OptFQDN{
+			Flags:      flags,
+			DomainName: &rfc1035label.Labels{Labels: strings.Split(hostname, ".")},
+		})
+	}
+	return opts
+}
+
+// addBindings mirrors the client's identity associations into the reply: each
+// IA_NA receives the binding address, each IA_PD the whole delegated prefix, so
+// guests that request prefix delegation can carve addresses for nested
+// workloads themselves.
 func addBindings(msg, resp *dhcpv6.Message, prefix netip.Prefix) {
-	addr := bindingAddr(prefix).AsSlice()
+	addr := store.BindingAddr(prefix).AsSlice()
 	for _, na := range msg.Options.IANA() {
 		resp.AddOption(&dhcpv6.OptIANA{
 			IaId: na.IaId,
@@ -279,14 +330,4 @@ func addBindings(msg, resp *dhcpv6.Message, prefix netip.Prefix) {
 			}},
 		})
 	}
-}
-
-// bindingAddr picks the address offered via IA_NA for the delegated prefix:
-// the first address inside it, stepping over the base address (subnet-router
-// anycast, RFC 4291 §2.6.1). For a /128 the base address is the only choice.
-func bindingAddr(prefix netip.Prefix) netip.Addr {
-	if prefix.Bits() == 128 {
-		return prefix.Addr()
-	}
-	return prefix.Addr().Next()
 }

@@ -144,7 +144,7 @@ func TestLoadErrorsSurfaceAtFirstUse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadPrefixStore(missing dir): %v", err)
 	}
-	if _, err := s.Allocate("tap0"); err == nil {
+	if _, err := s.Allocate("tap0", ""); err == nil {
 		t.Error("Allocate on store in missing dir: expected error, got nil")
 	}
 
@@ -156,7 +156,7 @@ func TestLoadErrorsSurfaceAtFirstUse(t *testing.T) {
 		t.Fatal(err)
 	}
 	s = reload(t, empty)
-	if _, err := s.Allocate("tap0"); err == nil {
+	if _, err := s.Allocate("tap0", ""); err == nil {
 		t.Error("Allocate on uninitialized store: expected error, got nil")
 	}
 	if fi, err := os.Stat(empty); err != nil || fi.Size() != 0 {
@@ -166,7 +166,7 @@ func TestLoadErrorsSurfaceAtFirstUse(t *testing.T) {
 
 func TestLoadRejectsCorruptConfig(t *testing.T) {
 	s, path := newTestStore(t, "fd00::/64", 112)
-	if _, err := s.Allocate("tap0"); err != nil {
+	if _, err := s.Allocate("tap0", ""); err != nil {
 		t.Fatalf("allocate: %v", err)
 	}
 
@@ -190,7 +190,7 @@ func TestLoadRejectsCorruptConfig(t *testing.T) {
 
 	// The validation error surfaces at first use.
 	s2 := reload(t, path)
-	if _, err := s2.Allocate("tap1"); err == nil {
+	if _, err := s2.Allocate("tap1", ""); err == nil {
 		t.Error("expected validation error on corrupt header, got nil")
 	}
 
@@ -212,7 +212,7 @@ func TestAllocateSequence(t *testing.T) {
 	want := []string{"fd00::/112", "fd00::1:0/112", "fd00::2:0/112"}
 	seen := map[string]bool{}
 	for i, name := range []string{"tap0", "tap1", "tap2"} {
-		p, err := s.Allocate(name)
+		p, err := s.Allocate(name, "")
 		if err != nil {
 			t.Fatalf("allocate %s: %v", name, err)
 		}
@@ -231,13 +231,13 @@ func TestAllocateSequence(t *testing.T) {
 
 func TestAllocateIdempotentPerName(t *testing.T) {
 	s, path := newTestStore(t, "fd00::/64", 112)
-	p1, err := s.Allocate("tap0")
+	p1, err := s.Allocate("tap0", "")
 	if err != nil {
 		t.Fatalf("allocate: %v", err)
 	}
 
 	// Same handle, same name: no new allocation.
-	p2, err := s.Allocate("tap0")
+	p2, err := s.Allocate("tap0", "")
 	if err != nil {
 		t.Fatalf("re-allocate: %v", err)
 	}
@@ -248,7 +248,7 @@ func TestAllocateIdempotentPerName(t *testing.T) {
 	// Fresh handle (a retried one-shot invocation): same result, and the
 	// store must still hold exactly one entry.
 	s2 := reload(t, path)
-	p3, err := s2.Allocate("tap0")
+	p3, err := s2.Allocate("tap0", "")
 	if err != nil {
 		t.Fatalf("allocate after reload: %v", err)
 	}
@@ -264,13 +264,13 @@ func TestAllocateIdempotentPerName(t *testing.T) {
 
 func TestAllocateWrapAndExhaustion(t *testing.T) {
 	s, _ := newTestStore(t, "fd00::/64", 65) // capacity 2
-	if _, err := s.Allocate("tap0"); err != nil {
+	if _, err := s.Allocate("tap0", ""); err != nil {
 		t.Fatalf("allocate tap0: %v", err)
 	}
-	if _, err := s.Allocate("tap1"); err != nil {
+	if _, err := s.Allocate("tap1", ""); err != nil {
 		t.Fatalf("allocate tap1: %v", err)
 	}
-	_, err := s.Allocate("tap2")
+	_, err := s.Allocate("tap2", "")
 	if err == nil || !strings.Contains(err.Error(), "exhausted") {
 		t.Fatalf("third allocation: got %v, want exhaustion", err)
 	}
@@ -282,7 +282,7 @@ func TestFreeAndReuseLate(t *testing.T) {
 	at := func(i uint64) netip.Prefix { return prefixAt(st.Prefix, st.PrefixSize, i) }
 	alloc := func(name string) netip.Prefix {
 		t.Helper()
-		p, err := s.Allocate(name)
+		p, err := s.Allocate(name, "")
 		if err != nil {
 			t.Fatalf("allocate %s: %v", name, err)
 		}
@@ -332,7 +332,7 @@ func TestFreeAndReuseLate(t *testing.T) {
 
 func TestGet(t *testing.T) {
 	s, path := newTestStore(t, "fd00::/64", 112)
-	want, err := s.Allocate("tap0")
+	want, err := s.Allocate("tap0", "")
 	if err != nil {
 		t.Fatalf("allocate: %v", err)
 	}
@@ -341,7 +341,7 @@ func TestGet(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get: %v", err)
 	}
-	if p == nil || *p != want {
+	if p == nil || p.Prefix != want {
 		t.Errorf("get = %v, want %s", p, want)
 	}
 
@@ -354,8 +354,92 @@ func TestGet(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get after reload: %v", err)
 	}
-	if p == nil || *p != want {
+	if p == nil || p.Prefix != want {
 		t.Errorf("get after reload = %v, want %s", p, want)
+	}
+}
+
+// --- hostname ---------------------------------------------------------------
+
+func TestAllocateHostnameRoundTrip(t *testing.T) {
+	s, path := newTestStore(t, "fd00::/64", 112)
+	want, err := s.Allocate("tap0", "vm-a3f9")
+	if err != nil {
+		t.Fatalf("allocate: %v", err)
+	}
+
+	assert := func(s *PrefixStore, hostname string) {
+		t.Helper()
+		rec, err := s.Get("tap0")
+		if err != nil {
+			t.Fatalf("get: %v", err)
+		}
+		if rec == nil || rec.Prefix != want || rec.Hostname != hostname {
+			t.Errorf("get = %+v, want prefix %s hostname %q", rec, want, hostname)
+		}
+	}
+
+	// Stored, and visible to other handles — inisixd runs in another process.
+	assert(s, "vm-a3f9")
+	assert(reload(t, path), "vm-a3f9")
+
+	// A repeated ADD with a changed hostname keeps the prefix and updates
+	// the announcement; an empty hostname disables it again.
+	if p, err := s.Allocate("tap0", "vm-b711"); err != nil || p != want {
+		t.Errorf("re-allocate = %s, %v; want %s, nil", p, err, want)
+	}
+	assert(reload(t, path), "vm-b711")
+	if _, err := s.Allocate("tap0", ""); err != nil {
+		t.Fatalf("re-allocate: %v", err)
+	}
+	assert(reload(t, path), "")
+
+	if st := state(t, s); len(st.Prefixes) != 1 {
+		t.Errorf("store holds %d entries, want 1", len(st.Prefixes))
+	}
+}
+
+// A store written before the hostname existed carries no hostname: the
+// omitempty member stays out of the JSON, loads as empty and is picked up on
+// the next ADD.
+func TestHostnameBackwardCompatible(t *testing.T) {
+	s, path := newTestStore(t, "fd00::/64", 112)
+	if _, err := s.Allocate("tap0", ""); err != nil {
+		t.Fatalf("allocate: %v", err)
+	}
+
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), `"hostname"`) {
+		t.Errorf("hostname disabled but file contains the member: %s", raw)
+	}
+
+	rec, err := reload(t, path).Get("tap0")
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	if rec.Hostname != "" {
+		t.Errorf("hostname = %q, want empty", rec.Hostname)
+	}
+}
+
+// --- BindingAddr -------------------------------------------------------------
+
+func TestBindingAddr(t *testing.T) {
+	for _, tc := range []struct {
+		prefix string
+		want   string
+	}{
+		{"fd00::/64", "fd00::1"}, // first non-zero address
+		{"2001:db8:4000:100::/64", "2001:db8:4000:100::1"},
+		{"fd00::/128", "fd00::"},         // the only choice
+		{"fd00::beef/128", "fd00::beef"}, // /128 off the base address
+	} {
+		if got := BindingAddr(netip.MustParsePrefix(tc.prefix)); got.String() != tc.want {
+			t.Errorf("BindingAddr(%s) = %s, want %s", tc.prefix, got, tc.want)
+		}
 	}
 }
 
@@ -377,7 +461,7 @@ func TestConcurrentAllocateDistinct(t *testing.T) {
 				errs[i] = err
 				return
 			}
-			got[i], errs[i] = s.Allocate(fmt.Sprintf("tap-%d", i))
+			got[i], errs[i] = s.Allocate(fmt.Sprintf("tap-%d", i), "")
 		}(i)
 	}
 	wg.Wait()

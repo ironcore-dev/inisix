@@ -76,6 +76,8 @@ type Prefix struct {
 	// Link the prefix is assigned to. Used to discover dead prefixes and clean
 	// them up.
 	Link string `json:"link"`
+	// Hostname of the guest, announced via DHCPv6.
+	Hostname string `json:"hostname,omitempty"`
 }
 
 type prefixState struct {
@@ -96,15 +98,16 @@ type prefixState struct {
 }
 
 // Allocate a prefix from the range of available prefixes. Idempotent, multiple
-// calls for the same name will return the same prefix.
-func (s *PrefixStore) Allocate(name string) (netip.Prefix, error) {
+// calls for the same name will return the same prefix, updating the announced
+// hostname of an existing allocation.
+func (s *PrefixStore) Allocate(name, hostname string) (netip.Prefix, error) {
 	err := s.lock()
 	if err != nil {
 		return netip.Prefix{}, err
 	}
 	defer s.unlock(true)
 
-	p, err := s.Data.allocate(name)
+	p, err := s.Data.allocate(name, hostname)
 	if err != nil {
 		return netip.Prefix{}, err
 	}
@@ -126,7 +129,9 @@ func (s *PrefixStore) Free(name string) error {
 	return nil
 }
 
-func (s *PrefixStore) Get(name string) (*netip.Prefix, error) {
+// Get returns the allocation record of the given name, or nil if no such
+// allocation exists.
+func (s *PrefixStore) Get(name string) (*Prefix, error) {
 	err := s.lock()
 	if err != nil {
 		return nil, err
@@ -135,7 +140,7 @@ func (s *PrefixStore) Get(name string) (*netip.Prefix, error) {
 
 	for _, p := range s.Data.Prefixes {
 		if p.Link == name {
-			return &p.Prefix, nil
+			return &p, nil
 		}
 	}
 
@@ -152,9 +157,10 @@ func (s *PrefixStore) Dump() ([]Prefix, error) {
 	return slices.Clone(s.Data.Prefixes), nil
 }
 
-func (s *prefixState) allocate(name string) (netip.Prefix, error) {
-	for _, p := range s.Prefixes {
+func (s *prefixState) allocate(name, hostname string) (netip.Prefix, error) {
+	for i, p := range s.Prefixes {
 		if p.Link == name {
+			s.Prefixes[i].Hostname = hostname
 			return p.Prefix, nil
 		}
 	}
@@ -195,11 +201,22 @@ func (s *prefixState) allocate(name string) (netip.Prefix, error) {
 		return e.Prefix.Addr().Compare(t.Addr())
 	})
 	s.Prefixes = slices.Insert(s.Prefixes, i, Prefix{
-		Prefix: np,
-		Link:   name,
+		Prefix:   np,
+		Link:     name,
+		Hostname: hostname,
 	})
 
 	return np, nil
+}
+
+// BindingAddr derives the guest's primary address from a delegated prefix:
+// the first address inside it, stepping over the base address (subnet-router
+// anycast). For a /128 the base address is the only choice.
+func BindingAddr(prefix netip.Prefix) netip.Addr {
+	if prefix.Bits() == 128 {
+		return prefix.Addr()
+	}
+	return prefix.Addr().Next()
 }
 
 // prefixAt derives the i-th sub-prefix of the given size within base.

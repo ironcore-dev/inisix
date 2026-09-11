@@ -42,6 +42,19 @@ This will cause the guest to start the DHCPv6 flow. `inisixd` listens on all
 links managed by `inisix` for DHCPv6 packets and responds with the prefix
 allocated to the link. If the client requests just a single IP address, like
 most systems will, it sends the first non-zero address, e.g. `$prefix::1`.
+That address is the interface's primary IP: the plugin's ADD result reports it
+as the single entry of `ips` (with the delegated prefix as the single entry of
+`prefixes`), so the runtime learns the guest's primary IP without observing
+the DHCP exchange.
+
+If the runtime passes a `hostname` in the ADD call (usually the machine object
+name), `inisixd` also announces it via the DHCPv6 client FQDN option (RFC
+4704), which guests like systemd-networkd pick up with `UseHostname=yes`.
+inisixd performs no DNS updates, so the option always carries the N flag, and
+a name the client sends itself is overridden (O flag): the tap identifies the
+attachment. DNS recursive name servers to announce (DHCPv6 option 23, RFC
+3646) are configured globally on `inisixd` via the repeatable `-dns-server`
+flag.
 
 On tear-down the tap device is removed again which also cleans up the associated
 route. `inisixd` will close its listener and the prefix will be returned to the

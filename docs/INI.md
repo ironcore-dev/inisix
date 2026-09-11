@@ -102,8 +102,22 @@ for an already-attached name MUST succeed and return the existing state.
 Input (stdin):
 
 ```json
-{"name": "vm-a3f9-nic0"}
+{"name": "vm-a3f9-nic0", "hostname": "vm-a3f9"}
 ```
+
+- `name` (string, REQUIRED): the attachment name (§3).
+- `hostname` (string, OPTIONAL): the host name for the guest, typically the
+  name of the machine object the attachment belongs to. It MUST be a valid
+  DNS host name ([RFC 1123 §2.1](https://www.rfc-editor.org/rfc/rfc1123#section-2.1),
+  lowercase): labels of at most 63 octets — letters, digits and hyphens,
+  starting and ending alphanumeric — joined by dots, at most 253 octets in
+  total. A plugin that supports announcing a host name to the guest SHOULD
+  pass it to the guest through its address configuration mechanism (e.g. the
+  DHCPv6 client FQDN option, [RFC 4704](https://www.rfc-editor.org/rfc/rfc4704));
+  a plugin that does not simply ignores `hostname` (§4). An absent or empty
+  `hostname` disables the announcement, and a repeated `ADD` with a changed
+  host name updates it. The host name is attachment state and follows the
+  lifecycle rules of §6.
 
 Semantics:
 
@@ -122,7 +136,8 @@ Output (stdout, exit 0):
   "tap": {
     "name": "isx-vm-a3f-5b64"
   },
-  "prefix": "2001:db8:4000:100::/64"
+  "prefixes": ["2001:db8:4000:100::/64"],
+  "ips": ["2001:db8:4000:100::1"]
 }
 ```
 
@@ -143,8 +158,18 @@ device member is unknown to it.
 
 Plus, independently of the device kind:
 
-- `prefix` (string, required): the IPv6 CIDR delegated to the attachment.
-  The host routes this prefix towards the attachment's device.
+- `prefixes` (array of string, REQUIRED, at least one): the IPv6 CIDRs
+  delegated to the attachment. The host routes these prefixes towards the
+  attachment's device. Arrays free plugins that delegate several prefixes
+  from a schema change; delegating exactly one prefix (a single-element
+  array) is the common case.
+- `ips` (array of string, REQUIRED, possibly empty): the IP addresses the
+  guest is expected to configure on the interface, in priority order — the
+  first address is the guest's primary address. For a plugin that signals
+  addresses out of band (e.g. DHCPv6) this announces the address the guest
+  will be assigned, so the runtime learns it without querying the guest or
+  the DHCP flow. Addresses are given without a prefix length and MUST be
+  contained in one of `prefixes`.
 
 ### DEL
 
@@ -169,6 +194,8 @@ cleanup trigger; §6.
 - Plugins own on-disk state (e.g. `/var/inisix/`). It MUST survive runtime
   restarts so that a restarted runtime can `DEL` attachments it created
   earlier.
+- Attachment state MAY include guest-facing metadata supplied at `ADD` time
+  (e.g. `hostname`, §5); it lives and dies with the attachment.
 - There is no garbage-collection operation: the runtime is responsible for
   eventually issuing `DEL` for every name it passed to `ADD`. A plugin MAY
   opportunistically reclaim state that provably belongs to dead attachments
@@ -179,12 +206,13 @@ cleanup trigger; §6.
 
 ```console
 $ export INI_COMMAND=ADD
-$ echo '{"name":"vm-a3f9-nic0"}' | /opt/ini/bin/inisix
+$ echo '{"name":"vm-a3f9-nic0","hostname":"vm-a3f9"}' | /opt/ini/bin/inisix
 {
   "tap": {
     "name": "isx-vm-a3f-5b64"
   },
-  "prefix": "2001:db8:4000:100::/64"
+  "prefixes": ["2001:db8:4000:100::/64"],
+  "ips": ["2001:db8:4000:100::1"]
 }
 
 $ export INI_COMMAND=DEL
