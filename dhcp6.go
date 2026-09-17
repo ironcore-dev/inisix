@@ -37,42 +37,47 @@ type DHCP6Server struct {
 	store *store.PrefixStore
 }
 
-func (s *DHCP6Server) Run(ctx context.Context) (err error) {
-	s.servers = make(map[string]*server6.Server)
-	path := store.PrefixPath()
-	s.store, err = store.LoadPrefix(path)
+func NewDHCP6Server() (*DHCP6Server, error) {
+	store, err := store.LoadPrefix(store.PrefixPath())
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	// Sanity check to ensure we can actually read from the store.
-	_, err = s.store.Get("")
+	_, err = store.Get("")
 	if err != nil {
-		return err
+		return nil, err
 	}
 
+	return &DHCP6Server{
+		servers: make(map[string]*server6.Server),
+		store:   store,
+	}, nil
+}
+
+func (s *DHCP6Server) Run(ctx context.Context) (err error) {
 	ticker := time.NewTicker(time.Minute)
 	watch, err := inotify.NewWatcher()
 	if err != nil {
 		return err
 	}
 
-	err = watch.Add(path, inotify.CloseWrite)
+	err = watch.Add("", inotify.CloseWrite)
 	if err != nil {
 		return err
 	}
 
-	s.reconcile(ctx)
+	s.Reconcile(ctx)
 
 	go func() {
 		for {
 			select {
 			case <-watch.Events():
 				slog.Debug("processing watch event")
-				s.reconcile(ctx)
+				s.Reconcile(ctx)
 			case <-ticker.C:
 				slog.Debug("processing ticker event")
-				s.reconcile(ctx)
+				s.Reconcile(ctx)
 			case <-ctx.Done():
 				slog.Debug("context closed")
 				watch.Close()
@@ -85,7 +90,7 @@ func (s *DHCP6Server) Run(ctx context.Context) (err error) {
 	return nil
 }
 
-func (s *DHCP6Server) reconcile(ctx context.Context) {
+func (s *DHCP6Server) Reconcile(ctx context.Context) {
 	// Avoid holding two locks at a time to reduce the risk of dead-locks. We
 	// don't care about stale reads as another event will already be queued for
 	// processing anyway.
