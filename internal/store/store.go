@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sync"
 	"syscall"
 )
 
@@ -21,6 +22,7 @@ type Store[T any] struct {
 	Data     *T
 	Validate func(*T) error
 
+	mu   sync.Mutex
 	file *os.File
 }
 
@@ -31,6 +33,9 @@ func NewStore[T any](path string) (*Store[T], error) {
 }
 
 func (s *Store[T]) lock() (err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
 	if s.file != nil {
 		return ErrAlreadyLocked
 	}
@@ -82,6 +87,9 @@ func (s *Store[T]) abort() {
 }
 
 func (s *Store[T]) unlock(modified bool) (err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
 	if s.file == nil {
 		return ErrNotLocked
 	}

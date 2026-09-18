@@ -181,7 +181,15 @@ func (s *DHCP6Server) handle(link string, conn net.PacketConn, peer net.Addr, m 
 		return
 	}
 
-	rec, err := s.store.Get(link)
+	// Concurrent handlers each need their own store instance as each store
+	// instance is not safe for concurrent use.
+	prefixStore, err := store.LoadPrefix(store.PrefixPath())
+	if err != nil {
+		slog.Error("unable to load prefix store", "link", link, "peer", peer, "error", err)
+		return
+	}
+
+	rec, err := prefixStore.Get(link)
 	if err != nil {
 		slog.Error("unable to retrieve prefix for link", "link", link, "peer", peer, "error", err)
 		return

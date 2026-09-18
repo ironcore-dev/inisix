@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 type testData struct {
@@ -52,6 +53,45 @@ func TestMisuseSentinels(t *testing.T) {
 	}
 	if err := s.unlock(true); err != nil {
 		t.Fatalf("re-unlock: %v", err)
+	}
+}
+
+// TestSeparateInstancesSerialize pins the concurrency contract concurrent
+// users (DHCP handlers vs Reconcile, daemon vs CLI) rely on: two Store
+// instances over the same path are separate open file descriptions, so a
+// second instance's lock does not report ErrAlreadyLocked — it waits on
+// the kernel flock until the holder releases.
+func TestSeparateInstancesSerialize(t *testing.T) {
+	s1, path := newTestDataStore(t, 1)
+	s2 := &Store[testData]{Path: path}
+
+	if err := s1.lock(); err != nil {
+		t.Fatalf("lock s1: %v", err)
+	}
+
+	locked := make(chan error, 1)
+	go func() {
+		locked <- s2.lock()
+	}()
+
+	select {
+	case err := <-locked:
+		t.Fatalf("s2.lock() = %v while s1 holds the flock, want a blocking wait", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	if err := s1.unlock(false); err != nil {
+		t.Fatalf("unlock s1: %v", err)
+	}
+
+	select {
+	case err := <-locked:
+		if err != nil {
+			t.Fatalf("s2.lock() after s1.unlock() = %v, want nil", err)
+		}
+		defer s2.unlock(false)
+	case <-time.After(5 * time.Second):
+		t.Fatal("s2.lock() did not complete after s1 released the flock")
 	}
 }
 

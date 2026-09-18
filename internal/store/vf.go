@@ -133,7 +133,7 @@ func (s *VirtualFunction) Get(name string) (vf string, rep string, err error) {
 	return "", "", nil
 }
 
-func (s VirtualFunction) findFree() (pf string, idx int, vf string, err error) {
+func (s *VirtualFunction) findFree() (pf string, idx int, vf string, err error) {
 	for _, pf := range s.Data.PhysicalFunctions {
 		numVFs, err := getNumVFs(pf)
 		if err != nil {

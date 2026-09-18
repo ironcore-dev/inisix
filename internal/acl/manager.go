@@ -30,7 +30,7 @@ func New() (*Manager, error) {
 	}, nil
 }
 
-var prefixRegexp = regexp.MustCompile(`$(?<type>ingress|egress)-(?<name>.*)$`)
+var prefixRegexp = regexp.MustCompile(`^(?<type>ingress|egress)-(?<name>.*)$`)
 
 func (m *Manager) Reconcile(ctx context.Context) {
 	prefixes, err := m.store.Dump()
@@ -96,7 +96,7 @@ func (m *Manager) Reconcile(ctx context.Context) {
 
 	chains = slices.DeleteFunc(chains, func(c *nftables.Chain) bool {
 		if c.Name == "ingress" || c.Name == "egress" {
-			return false
+			return true
 		}
 
 		matches := prefixRegexp.FindStringSubmatch(c.Name)
