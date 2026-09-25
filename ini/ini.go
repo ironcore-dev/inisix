@@ -35,6 +35,7 @@ type CmdDel struct {
 }
 
 type ResultAdd struct {
+	Handle   string         `json:"handle"`
 	Tap      *ResultTap     `json:"tap,omitempty"`
 	VF       *ResultVF      `json:"vf,omitempty"`
 	Prefixes []netip.Prefix `json:"prefixes"`

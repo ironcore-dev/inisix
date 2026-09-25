@@ -1,28 +1,21 @@
 package tap
 
 import (
-	"crypto/sha1"
-	"fmt"
+	"crypto/sha256"
+	"encoding/base32"
 )
 
-// tapName derives the host device name for an attachment.
-//
-// Device names are limited to 15 characters (IFNAMSIZ-1), so "isx-" plus
-// the full attachment name only fits for names of up to 11 characters. Longer
-// names are shortened as specified in INI.md §3: the leading characters are
-// kept for recognizability and a short hash of the full name preserves
-// uniqueness. The derivation is deterministic so that Del can find the
-// device Add created.
+var enc = base32.NewEncoding("abcdefghijklmnopqrstuvwxyz234567").
+	WithPadding(base32.NoPadding)
+
+// tapName derives the host device name for an attachment. It will always return
+// a valid linux interface name.
 func tapName(name string) string {
 	const (
-		prefix = "isx-"
-		max    = 15 // IFNAMSIZ-1
+		prefix  = "isx-"
+		hashLen = 15 - len(prefix)
 	)
-	if len(prefix)+len(name) <= max {
-		return prefix + name
-	}
 
-	h := sha1.Sum([]byte(name))
-	// 4 (prefix) + 6 (kept) + 1 (dash) + 4 (hash) = 15.
-	return fmt.Sprintf("%s%.6s-%x", prefix, name, h[:2])
+	h := sha256.Sum256([]byte(name))
+	return prefix + enc.EncodeToString(h[:])[:hashLen]
 }

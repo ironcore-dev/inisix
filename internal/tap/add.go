@@ -4,8 +4,10 @@ package tap
 
 import (
 	"errors"
+	"fmt"
 	"net"
 	"net/netip"
+	"os"
 	"syscall"
 
 	"go.moehl.dev/ironcore/inisix/ini"
@@ -73,6 +75,7 @@ func Add(cmd ini.CmdAdd) (res ini.ResultAdd, err error) {
 	}
 
 	return ini.ResultAdd{
+		Handle:   fmt.Sprintf("inisix://%s/tap/%s", hostname(), name),
 		Tap:      &ini.ResultTap{Name: name},
 		Prefixes: []netip.Prefix{prefix},
 		IPs:      []netip.Addr{store.BindingAddr(prefix)},
@@ -118,4 +121,13 @@ func ensureTap(name string) (link netlink.Link, created bool, err error) {
 	}
 
 	return link, true, nil
+}
+
+func hostname() string {
+	s, err := os.Hostname()
+	if err != nil {
+		panic(fmt.Errorf("inisix: retrieving hostname: %w", err))
+	}
+
+	return s
 }

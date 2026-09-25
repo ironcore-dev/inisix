@@ -127,6 +127,8 @@ func tee[T any](src chan T, dst []chan T) {
 	for ev := range src {
 		for _, c := range dst {
 			// Best-effort, if a consumer stalls, they won't receive the event.
+			// Since the downstream channels are buffered they are guranteed to
+			// anyway still have an outstanding event to reconcile.
 			select {
 			case c <- ev:
 			default:
