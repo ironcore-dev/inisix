@@ -11,14 +11,14 @@ import (
 )
 
 // PrefixStorePath is the file of the prefix store: INISIX_PREFIX_STORE
-// if set, /var/inisix/prefix.json otherwise.
+// if set, /var/lib/inisix/prefix.json otherwise.
 func PrefixPath() string {
 	p := os.Getenv("INISIX_PREFIX_STORE")
 	if p != "" {
 		return p
 	}
 
-	return "/var/inisix/prefixes.json"
+	return "/var/lib/inisix/prefixes.json"
 }
 
 type PrefixStore struct {

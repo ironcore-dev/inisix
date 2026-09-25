@@ -18,7 +18,7 @@ func VirtualFunctionPath() string {
 	if p != "" {
 		return p
 	}
-	return "/var/inisix/vfs.json"
+	return "/var/lib/inisix/vfs.json"
 }
 
 type VirtualFunction struct {
