@@ -36,7 +36,7 @@ func Main() error {
 	flag.TextVar(logLevel, "log-level", logLevel, "Log level")
 	flag.Var(&dnsServers, "dns-server", "IPv6 address of a DNS recursive name server announced to guests, repeatable")
 	flag.BoolVar(&disableDHCP, "disable-dhcp", disableDHCP, "Disable DHCPv6 server")
-	flag.BoolVar(&disableACL, "disable-acl", disableACL, "Disable DHCPv6 server")
+	flag.BoolVar(&disableACL, "disable-acl", disableACL, "Disable ACL manager")
 	flag.Parse()
 
 	ctx, cancel := context.WithCancelCause(context.Background())
