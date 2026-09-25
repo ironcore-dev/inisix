@@ -1,7 +1,9 @@
 # INI — IronCore Network Interface
 
-*Interface version 0.1.0 (draft). This document is the only defined version;
-there is no version negotiation.*
+*Interface version 0.2.0 (draft). This document is the only defined version;
+there is no version negotiation. Version 0.2.0 adds the required `handle`
+member to the `ADD` result and removes the attachment-name length and
+character constraints of 0.1.0 (§3).*
 
 INI is a specification for plugins that configure host networking for virtual
 machines in the IronCore ecosystem. It plays for machine runtimes the role
@@ -42,25 +44,32 @@ The protocol is deliberately reduced compared to CNI:
 - **Attachment**: the host-side state of one VM network interface, created by
   `ADD` and destroyed by `DEL`, identified by its name for its entire
   lifetime.
-- **Name**: the attachment identifier passed by the runtime (§3).
+- **Name**: the attachment identifier passed by the runtime (§3); the
+  protocol key of `ADD` and `DEL`.
+- **Handle**: the upstream identity of an attachment, chosen by the plugin,
+  returned in the `ADD` result and transported by the runtime without
+  interpretation (§5).
 - **Prefix**: an IPv6 prefix delegated to an attachment and routed on the
   host towards the attachment's device.
 
 ## 3. Names
 
-The runtime chooses the attachment name.
+The runtime chooses the attachment name. The name is the protocol key of the
+attachment: `ADD` and `DEL` key on it, and it identifies the attachment
+between runtime and plugin for its entire lifetime. It plays no role
+upstream of the runtime — upstream correlation uses the handle (§5).
 
 - A name MUST uniquely identify an attachment among all live attachments on
-  the host for the attachment's lifetime. A natural choice is a
-  collision-resistant shortening of `<machine-uid>-<network-interface-name>`.
+  the host for the attachment's lifetime. A natural choice is
+  `<machine-name>-<network-interface-name>` extended with a
+  collision-resistant shortening of the machine UID.
 - A name MUST NOT be reused for a new attachment while the old attachment is
   still live.
-- A name MUST match `^[a-z0-9]([-a-z0-9]{0,13}[a-z0-9])?$` (at most 15
-  characters). Host device names on Linux are limited to 15 characters
-  (`IFNAMSIZ`); a plugin that embeds names in device names MUST truncate the
-  name and, where truncation loses uniqueness, append a short hash of the
-  full name. Device names are plugin-internal and returned to the runtime in
-  the result, they are never constructed by the runtime.
+- A name MUST be a non-empty string of at most 255 octets, printable ASCII
+  without whitespace. Where a plugin interpolates names (paths, log lines,
+  commands) it MUST treat them as untrusted input.
+- Device names are returned to the runtime in the result, they are never
+  constructed by the runtime.
 
 ## 4. Execution protocol
 
@@ -89,8 +98,7 @@ network devices, addresses and routes (typically root).
   unknown* and SHOULD retry or invoke `DEL`.
 
 A plugin MUST be safe against concurrent invocations (different names, and
-repeated invocations for the same name from restarted runtimes); the
-reference implementation guards its state with `flock(2)`.
+repeated invocations for the same name from restarted runtimes).
 
 ## 5. Operations
 
@@ -133,6 +141,7 @@ Output (stdout, exit 0):
 
 ```json
 {
+  "handle": "inisix://example-host/tap/isx-vm-a3f-5b64",
   "tap": {
     "name": "isx-vm-a3f-5b64"
   },
@@ -158,6 +167,25 @@ device member is unknown to it.
 
 Plus, independently of the device kind:
 
+- `handle` (string, REQUIRED): the upstream identity of the attachment. The
+  runtime reports it verbatim as the attachment's provider-internal identity
+  (e.g. as the handle of an IRI network interface, which an IronCore machine
+  poollet persists as the NetworkInterface's provider ID). The handle is
+  chosen by the plugin and opaque to the runtime: the runtime MUST NOT
+  parse, construct or modify it. A result without a handle, or with an empty
+  one, is invalid: the runtime MUST treat the `ADD` as failed. Repeated
+  `ADD`s for the same attachment MUST return the same handle.
+
+  Handles surface in cluster-wide APIs, so a handle MUST be globally unique,
+  at least among the provider's fleet and the handle namespaces of the other
+  providers of one IronCore installation. A URI composed of provider, host
+  and attachment device — `<plugin>://<host>/<device-kind>/<device>`, e.g.
+  `inisix://example-host/tap/isx-vm-a3f-5b64` or
+  `inisix://example-host/vf/enp59s0f1np1_0` — is RECOMMENDED: opaque to the
+  runtime, yet self-describing on the wire. A handle MAY embed the device
+  name but need not: plugins that do not control their device names (an
+  SR-IOV representor named by firmware or udev) pick handles independently
+  of them.
 - `prefixes` (array of string, REQUIRED, at least one): the IPv6 CIDRs
   delegated to the attachment. The host routes these prefixes towards the
   attachment's device. Arrays free plugins that delegate several prefixes
@@ -185,6 +213,8 @@ Input (stdin):
 
 Output: stdout MUST be empty on success.
 
+The handle plays no role in `DEL`; attachments are always deleted by name.
+
 `DEL` MUST be idempotent: it MUST succeed for an unknown or partially torn
 down name, releasing whatever state still exists for it. `DEL` is the only
 cleanup trigger; §6.
@@ -208,6 +238,7 @@ cleanup trigger; §6.
 $ export INI_COMMAND=ADD
 $ echo '{"name":"vm-a3f9-nic0","hostname":"vm-a3f9"}' | /opt/ini/bin/inisix
 {
+  "handle": "inisix://example-host/tap/isx-vm-a3f-5b64",
   "tap": {
     "name": "isx-vm-a3f-5b64"
   },
