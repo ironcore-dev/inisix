@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"sync"
 	"time"
 
 	"go.moehl.dev/ironcore/inisix/ini"
@@ -23,19 +22,15 @@ const (
 	ModeVF  Mode = "vf"
 )
 
-var _ plugin.NetworkInterface = (*Plugin)(nil)
-
 type Plugin struct {
-	mode   Mode
-	cancel context.CancelFunc
-	wg     sync.WaitGroup
+	mode Mode
 }
 
 // New sets up the plugin for operations and stars the necessary background go
 // routines to handle interactions with the guest. Callers are expected to call
 // [Plugin.Close] to stop any background go routines and release the associated
 // resources cleanly.
-func New(mode Mode, storePath string) (*Plugin, error) {
+func New(mode Mode, storePath string) (plugin.NetworkInterface, error) {
 	if mode != ModeTAP {
 		return nil, fmt.Errorf("unspported mode: %q", mode)
 	}
@@ -51,25 +46,20 @@ func New(mode Mode, storePath string) (*Plugin, error) {
 		return nil, err
 	}
 
-	ctx, cancel := context.WithCancel(context.Background())
 	p := &Plugin{
-		mode:   mode,
-		cancel: cancel,
-		wg:     sync.WaitGroup{},
+		mode: mode,
 	}
-
-	_ = ctx
 
 	return p, nil
 }
 
 type NetworkInterfacePluginStarter interface {
-	Start(ctx context.Context, onChange func(machineID string)) error
+	Start(ctx context.Context) error
 }
 
 var _ NetworkInterfacePluginStarter = (*Plugin)(nil)
 
-func (p *Plugin) Start(ctx context.Context, _ func(_ string)) error {
+func (p *Plugin) Start(ctx context.Context) error {
 	ticker := time.NewTicker(time.Minute)
 	watch, err := inotify.NewWatcher()
 	if err != nil {
@@ -135,12 +125,6 @@ func (p *Plugin) Start(ctx context.Context, _ func(_ string)) error {
 
 	<-ctx.Done()
 	return ctx.Err()
-}
-
-func (p *Plugin) Close() error {
-	p.cancel()
-	p.wg.Wait()
-	return nil
 }
 
 func (p *Plugin) Name() string {
