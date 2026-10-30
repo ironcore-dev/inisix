@@ -10,7 +10,6 @@ import (
 	"sync"
 	"time"
 
-	"go.moehl.dev/ironcore/inisix/internal/inotify"
 	"go.moehl.dev/ironcore/inisix/internal/store"
 
 	"github.com/insomniacslk/dhcp/dhcpv6"
@@ -53,41 +52,6 @@ func NewDHCP6Server() (*DHCP6Server, error) {
 		servers: make(map[string]*server6.Server),
 		store:   store,
 	}, nil
-}
-
-func (s *DHCP6Server) Run(ctx context.Context) (err error) {
-	ticker := time.NewTicker(time.Minute)
-	watch, err := inotify.NewWatcher()
-	if err != nil {
-		return err
-	}
-
-	err = watch.Add("", inotify.CloseWrite)
-	if err != nil {
-		return err
-	}
-
-	s.Reconcile(ctx)
-
-	go func() {
-		for {
-			select {
-			case <-watch.Events():
-				slog.Debug("processing watch event")
-				s.Reconcile(ctx)
-			case <-ticker.C:
-				slog.Debug("processing ticker event")
-				s.Reconcile(ctx)
-			case <-ctx.Done():
-				slog.Debug("context closed")
-				watch.Close()
-				ticker.Stop()
-				return
-			}
-		}
-	}()
-
-	return nil
 }
 
 func (s *DHCP6Server) Reconcile(ctx context.Context) {
