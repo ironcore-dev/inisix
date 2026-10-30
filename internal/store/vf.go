@@ -72,7 +72,7 @@ type vfState struct {
 }
 
 func (s *VirtualFunction) Allocate(name string) (vf string, rep string, err error) {
-	err = s.lock()
+	err = s.lock(true)
 	if err != nil {
 		return "", "", err
 	}
@@ -104,7 +104,7 @@ func (s *VirtualFunction) Allocate(name string) (vf string, rep string, err erro
 }
 
 func (s *VirtualFunction) Free(name string) error {
-	err := s.lock()
+	err := s.lock(true)
 	if err != nil {
 		return err
 	}
@@ -118,7 +118,7 @@ func (s *VirtualFunction) Free(name string) error {
 }
 
 func (s *VirtualFunction) Get(name string) (vf string, rep string, err error) {
-	err = s.lock()
+	err = s.lock(false)
 	if err != nil {
 		return "", "", err
 	}

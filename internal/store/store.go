@@ -32,7 +32,7 @@ func NewStore[T any](path string) (*Store[T], error) {
 	}, nil
 }
 
-func (s *Store[T]) lock() (err error) {
+func (s *Store[T]) lock(write bool) (err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -40,13 +40,20 @@ func (s *Store[T]) lock() (err error) {
 		return ErrAlreadyLocked
 	}
 
-	f, err := os.OpenFile(s.Path, os.O_RDWR|os.O_CREATE, 0o660)
+	var flags, how int
+	if write {
+		flags, how = os.O_RDWR, syscall.LOCK_EX
+	} else {
+		flags, how = os.O_RDONLY, syscall.LOCK_SH
+	}
+
+	f, err := os.OpenFile(s.Path, flags, 0o660)
 	if err != nil {
 		return fmt.Errorf("flock %s: lock: %w", s.Path, err)
 	}
 
 	for {
-		err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX)
+		err = syscall.Flock(int(f.Fd()), how)
 		if !errors.Is(err, syscall.EINTR) {
 			break
 		}

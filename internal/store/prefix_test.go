@@ -36,7 +36,7 @@ func reload(t *testing.T, path string) *PrefixStore {
 // cycle, so it also exercises the reload-and-validate path.
 func state(t *testing.T, s *PrefixStore) prefixState {
 	t.Helper()
-	if err := s.lock(); err != nil {
+	if err := s.lock(false); err != nil {
 		t.Fatalf("lock: %v", err)
 	}
 	st := *s.Data

@@ -34,10 +34,10 @@ func TestMisuseSentinels(t *testing.T) {
 	if err := s.unlock(true); !errors.Is(err, ErrNotLocked) {
 		t.Errorf("unlock of unlocked store = %v, want ErrNotLocked", err)
 	}
-	if err := s.lock(); err != nil {
+	if err := s.lock(true); err != nil {
 		t.Fatalf("lock: %v", err)
 	}
-	if err := s.lock(); !errors.Is(err, ErrAlreadyLocked) {
+	if err := s.lock(true); !errors.Is(err, ErrAlreadyLocked) {
 		t.Errorf("double lock = %v, want ErrAlreadyLocked", err)
 	}
 	if err := s.unlock(true); err != nil {
@@ -48,7 +48,7 @@ func TestMisuseSentinels(t *testing.T) {
 	}
 
 	// The store may be re-locked after an unlock cycle.
-	if err := s.lock(); err != nil {
+	if err := s.lock(true); err != nil {
 		t.Fatalf("re-lock: %v", err)
 	}
 	if err := s.unlock(true); err != nil {
@@ -65,13 +65,13 @@ func TestSeparateInstancesSerialize(t *testing.T) {
 	s1, path := newTestDataStore(t, 1)
 	s2 := &Store[testData]{Path: path}
 
-	if err := s1.lock(); err != nil {
+	if err := s1.lock(true); err != nil {
 		t.Fatalf("lock s1: %v", err)
 	}
 
 	locked := make(chan error, 1)
 	go func() {
-		locked <- s2.lock()
+		locked <- s2.lock(true)
 	}()
 
 	select {
@@ -102,7 +102,7 @@ func TestSeparateInstancesSerialize(t *testing.T) {
 func TestRewriteInPlace(t *testing.T) {
 	s, path := newTestDataStore(t, 1)
 
-	if err := s.lock(); err != nil {
+	if err := s.lock(true); err != nil {
 		t.Fatalf("lock: %v", err)
 	}
 	s.Data.N = 42
@@ -142,7 +142,7 @@ func TestUnlockUnmodifiedSkipsWriteBack(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := s.lock(); err != nil {
+	if err := s.lock(false); err != nil {
 		t.Fatalf("lock: %v", err)
 	}
 	s.Data.N = 42
@@ -158,7 +158,7 @@ func TestUnlockUnmodifiedSkipsWriteBack(t *testing.T) {
 		t.Errorf("unmodified unlock rewrote the store: %q -> %q", before, after)
 	}
 
-	if err := s.lock(); err != nil {
+	if err := s.lock(false); err != nil {
 		t.Fatalf("re-lock: %v", err)
 	}
 	defer s.unlock(false)
@@ -179,7 +179,7 @@ func TestFailedLoadLeavesFileUntouched(t *testing.T) {
 	}
 
 	for i := range 2 {
-		if err := s.lock(); err == nil {
+		if err := s.lock(false); err == nil {
 			t.Fatalf("lock #%d of corrupt store: expected error, got nil", i)
 		}
 	}

@@ -101,7 +101,7 @@ type prefixState struct {
 // calls for the same name will return the same prefix, updating the announced
 // hostname of an existing allocation.
 func (s *PrefixStore) Allocate(name, hostname string) (netip.Prefix, error) {
-	err := s.lock()
+	err := s.lock(true)
 	if err != nil {
 		return netip.Prefix{}, err
 	}
@@ -116,7 +116,7 @@ func (s *PrefixStore) Allocate(name, hostname string) (netip.Prefix, error) {
 }
 
 func (s *PrefixStore) Free(name string) error {
-	err := s.lock()
+	err := s.lock(true)
 	if err != nil {
 		return err
 	}
@@ -132,7 +132,7 @@ func (s *PrefixStore) Free(name string) error {
 // Get returns the allocation record of the given name, or nil if no such
 // allocation exists.
 func (s *PrefixStore) Get(name string) (*Prefix, error) {
-	err := s.lock()
+	err := s.lock(false)
 	if err != nil {
 		return nil, err
 	}
@@ -148,7 +148,7 @@ func (s *PrefixStore) Get(name string) (*Prefix, error) {
 }
 
 func (s *PrefixStore) Dump() ([]Prefix, error) {
-	err := s.lock()
+	err := s.lock(false)
 	if err != nil {
 		return nil, err
 	}
