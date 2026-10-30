@@ -3,9 +3,12 @@ package inisix
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"sync"
+	"time"
 
 	"go.moehl.dev/ironcore/inisix/ini"
+	"go.moehl.dev/ironcore/inisix/internal/inotify"
 	"go.moehl.dev/ironcore/inisix/internal/store"
 	"go.moehl.dev/ironcore/inisix/internal/tap"
 	"go.moehl.dev/ironcore/inisix/internal/vf"
@@ -20,7 +23,7 @@ const (
 	ModeVF  Mode = "vf"
 )
 
-var _ plugin.NetworkInterface = &Plugin{}
+var _ plugin.NetworkInterface = (*Plugin)(nil)
 
 type Plugin struct {
 	mode   Mode
@@ -33,6 +36,10 @@ type Plugin struct {
 // [Plugin.Close] to stop any background go routines and release the associated
 // resources cleanly.
 func New(mode Mode, storePath string) (*Plugin, error) {
+	if mode != ModeTAP {
+		return nil, fmt.Errorf("unspported mode: %q", mode)
+	}
+
 	s, err := store.LoadPrefix(storePath)
 	if err != nil {
 		return nil, err
@@ -54,6 +61,80 @@ func New(mode Mode, storePath string) (*Plugin, error) {
 	_ = ctx
 
 	return p, nil
+}
+
+type NetworkInterfacePluginStarter interface {
+	Start(ctx context.Context, onChange func(machineID string)) error
+}
+
+var _ NetworkInterfacePluginStarter = (*Plugin)(nil)
+
+func (p *Plugin) Start(ctx context.Context, _ func(_ string)) error {
+	ticker := time.NewTicker(time.Minute)
+	watch, err := inotify.NewWatcher()
+	if err != nil {
+		return err
+	}
+
+	err = watch.Add(store.PrefixPath(), inotify.CloseWrite)
+	if err != nil {
+		return err
+	}
+
+	src := make(chan struct{})
+	go func() {
+		for {
+			select {
+			case <-watch.Events():
+				slog.Debug("processing watch event")
+			case <-ticker.C:
+				slog.Debug("processing ticker event")
+			case <-ctx.Done():
+				slog.Debug("context closed")
+				watch.Close()
+				ticker.Stop()
+				close(src)
+				return
+			}
+			src <- struct{}{}
+		}
+	}()
+
+	var out []chan struct{}
+
+	dhcp6Server, err := NewDHCP6Server()
+	if err != nil {
+		return err
+	}
+
+	c := make(chan struct{}, 1)
+	out = append(out, c)
+
+	go func(c <-chan struct{}) {
+		for range c {
+			dhcp6Server.Reconcile(ctx)
+		}
+	}(c)
+
+	// TODO: enable ACL handling once the implementation is ready.
+	// aclManager, err := acl.New()
+	// if err != nil {
+	// 	return err
+	// }
+
+	// c := make(chan struct{}, 1)
+	// out = append(out, c)
+
+	// go func(c <-chan struct{}) {
+	// 	for range c {
+	// 		aclManager.Reconcile(ctx)
+	// 	}
+	// }(c)
+
+	go tee(src, out)
+
+	<-ctx.Done()
+	return ctx.Err()
 }
 
 func (p *Plugin) Close() error {
@@ -104,9 +185,9 @@ func (p *Plugin) Apply(ctx context.Context, spec *plugin.NetworkInterfaceSpec, m
 	return &status, nil
 }
 
-func (p *Plugin) Delete(ctx context.Context, computeNicName string, machineID string) error {
+func (p *Plugin) Delete(ctx context.Context, spec *plugin.NetworkInterfaceSpec, machineID string) error {
 	cmd := ini.CmdDel{
-		Name: attachmentName(machineID, computeNicName),
+		Name: attachmentName(machineID, spec.Name),
 	}
 
 	switch p.mode {
@@ -121,4 +202,23 @@ func (p *Plugin) Delete(ctx context.Context, computeNicName string, machineID st
 
 func attachmentName(machineID, nicName string) string {
 	return fmt.Sprintf("%s-%s", machineID, nicName)
+}
+
+func tee[T any](src chan T, dst []chan T) {
+	defer func() {
+		for _, c := range dst {
+			close(c)
+		}
+	}()
+	for ev := range src {
+		for _, c := range dst {
+			// Best-effort, if a consumer stalls, they won't receive the event.
+			// Since the downstream channels are buffered they are guranteed to
+			// anyway still have an outstanding event to reconcile.
+			select {
+			case c <- ev:
+			default:
+			}
+		}
+	}
 }
