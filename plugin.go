@@ -10,27 +10,15 @@ import (
 	"go.moehl.dev/ironcore/inisix/internal/inotify"
 	"go.moehl.dev/ironcore/inisix/internal/store"
 	"go.moehl.dev/ironcore/inisix/internal/tap"
-	"go.moehl.dev/ironcore/inisix/internal/vf"
 
 	"github.com/ironcore-dev/provider-utils/plugin"
 )
 
-type Mode string
-
-const (
-	ModeTAP Mode = "tap"
-	ModeVF  Mode = "vf"
-)
-
 type Plugin struct {
-	mode Mode
+	storePath string
 }
 
-func New(mode Mode, storePath string) (plugin.NetworkInterface, error) {
-	if mode != ModeTAP {
-		return nil, fmt.Errorf("unspported mode: %q", mode)
-	}
-
+func New(storePath string) (plugin.NetworkInterface, error) {
 	s, err := store.LoadPrefix(storePath)
 	if err != nil {
 		return nil, err
@@ -43,7 +31,7 @@ func New(mode Mode, storePath string) (plugin.NetworkInterface, error) {
 	}
 
 	p := &Plugin{
-		mode: mode,
+		storePath: storePath,
 	}
 
 	return p, nil
@@ -62,7 +50,7 @@ func (p *Plugin) Start(ctx context.Context) error {
 		return err
 	}
 
-	err = watch.Add(store.PrefixPath(), inotify.CloseWrite)
+	err = watch.Add(p.storePath, inotify.CloseWrite)
 	if err != nil {
 		return err
 	}
@@ -133,18 +121,7 @@ func (p *Plugin) Apply(ctx context.Context, spec *plugin.NetworkInterfaceSpec, m
 		Hostname: spec.Hostname,
 	}
 
-	var (
-		res ini.ResultAdd
-		err error
-	)
-	switch p.mode {
-	case ModeTAP:
-		res, err = tap.Add(cmd)
-	case ModeVF:
-		res, err = vf.Add(cmd)
-	default:
-		panic(fmt.Errorf("unknown plugin mode %q", p.mode))
-	}
+	res, err := tap.Add(p.storePath, cmd)
 	if err != nil {
 		return nil, err
 	}
@@ -152,14 +129,9 @@ func (p *Plugin) Apply(ctx context.Context, spec *plugin.NetworkInterfaceSpec, m
 	status := plugin.NetworkInterfaceStatus{
 		Handle: res.Handle,
 		State:  plugin.NetworkInterfaceStateReady,
-	}
-	switch p.mode {
-	case ModeTAP:
-		status.TAP = &plugin.TAP{Name: res.Tap.Name}
-	case ModeVF:
-		status.PCI = &plugin.PCI{BDF: res.VF.PCIAddress}
-	default:
-		panic(fmt.Errorf("unknown plugin mode %q", p.mode))
+		TAP: &plugin.TAP{
+			Name: res.Tap.Name,
+		},
 	}
 
 	return &status, nil
@@ -170,14 +142,7 @@ func (p *Plugin) Delete(ctx context.Context, spec *plugin.NetworkInterfaceSpec, 
 		Name: attachmentName(machineID, spec.Name),
 	}
 
-	switch p.mode {
-	case ModeTAP:
-		return tap.Del(cmd)
-	case ModeVF:
-		return vf.Del(cmd)
-	default:
-		panic(fmt.Errorf("unknown plugin mode %q", p.mode))
-	}
+	return tap.Del(p.storePath, cmd)
 }
 
 func attachmentName(machineID, nicName string) string {

@@ -18,7 +18,6 @@ import (
 	"go.moehl.dev/ironcore/inisix/ini"
 	"go.moehl.dev/ironcore/inisix/internal/store"
 	"go.moehl.dev/ironcore/inisix/internal/tap"
-	"go.moehl.dev/ironcore/inisix/internal/vf"
 )
 
 // nameRE is the attachment name grammar of INI.md §3.
@@ -68,14 +67,12 @@ func Main() (err error) {
 // stdout.
 func protocol(cmd string) error {
 	var (
-		add func(ini.CmdAdd) (ini.ResultAdd, error)
-		del func(ini.CmdDel) error
+		add func(string, ini.CmdAdd) (ini.ResultAdd, error)
+		del func(string, ini.CmdDel) error
 	)
 	switch os.Getenv("INISIX_MODE") {
 	case "tap":
 		add, del = tap.Add, tap.Del
-	case "vf":
-		add, del = vf.Add, vf.Del
 	default:
 		return fmt.Errorf("unknown INISIX_MODE %q", os.Getenv("INISIX_MODE"))
 	}
@@ -92,6 +89,7 @@ func protocol(cmd string) error {
 		return fmt.Errorf("invalid attachment name %q (INI.md §3)", in.Name)
 	}
 
+	storePath := store.PrefixPath()
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetIndent("", "  ")
 	switch cmd {
@@ -99,7 +97,7 @@ func protocol(cmd string) error {
 		if err := ini.ValidateHostname(in.Hostname); err != nil {
 			return err
 		}
-		res, err := add(ini.CmdAdd{Name: in.Name, Hostname: in.Hostname})
+		res, err := add(storePath, ini.CmdAdd{Name: in.Name, Hostname: in.Hostname})
 		if err != nil {
 			return err
 		}
@@ -109,7 +107,7 @@ func protocol(cmd string) error {
 			return err
 		}
 	case "DEL":
-		return del(ini.CmdDel{Name: in.Name})
+		return del(storePath, ini.CmdDel{Name: in.Name})
 	default:
 		return fmt.Errorf("unknown INI_COMMAND %q", cmd)
 	}

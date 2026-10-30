@@ -25,12 +25,12 @@ import (
 // Idempotent per name: an ADD for an attachment that is already (partially)
 // set up succeeds, restoring whatever pieces are missing, and returns the
 // existing state.
-func Add(cmd ini.CmdAdd) (res ini.ResultAdd, err error) {
+func Add(path string, cmd ini.CmdAdd) (res ini.ResultAdd, err error) {
 	name := tapName(cmd.Name)
 	// 1. Allocate the delegated prefix. Allocation is idempotent per name,
 	// so a repeated ADD reports the prefix of the existing attachment and a
 	// leftover allocation from a previously failed ADD is reused.
-	prefixStore, err := store.LoadPrefix(store.PrefixPath())
+	prefixStore, err := store.LoadPrefix(path)
 	if err != nil {
 		return ini.ResultAdd{}, err
 	}

@@ -15,7 +15,7 @@ import (
 // Del removes all host state of an attachment: the tap device and the
 // delegated prefix. Idempotent (INI.md §5): deleting an unknown or partially
 // torn down attachment succeeds.
-func Del(cmd ini.CmdDel) error {
+func Del(path string, cmd ini.CmdDel) error {
 	name := tapName(cmd.Name)
 
 	// 1. Delete the tap device; the kernel removes its addresses and routes
@@ -36,7 +36,7 @@ func Del(cmd ini.CmdDel) error {
 
 	// 2. Free the delegated prefix. A missing store means nothing was ever
 	// provisioned on this host, so nothing needs freeing.
-	store, err := store.LoadPrefix(store.PrefixPath())
+	store, err := store.LoadPrefix(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
