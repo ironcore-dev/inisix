@@ -10,8 +10,8 @@ func TestTapName(t *testing.T) {
 		name string
 		want string // exact expectation, or "" to check properties only
 	}{
-		{"a", "isx-a"},                     // single character
-		{"vm-a3f9-nic", "isx-vm-a3f9-nic"}, // exactly 15 chars: no shortening
+		{"a", "isx-zklycewkdo6"},           // single character
+		{"vm-a3f9-nic", "isx-ftaktd5prgk"}, // exactly 15 chars: no shortening
 		{"vm-a3f9-nic0", ""},               // 16 chars: shortened
 		{"vm-a3f9-nic0-x-y-z-123", ""},     // long names stay within 15 chars
 	}

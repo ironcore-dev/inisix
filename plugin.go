@@ -26,10 +26,6 @@ type Plugin struct {
 	mode Mode
 }
 
-// New sets up the plugin for operations and stars the necessary background go
-// routines to handle interactions with the guest. Callers are expected to call
-// [Plugin.Close] to stop any background go routines and release the associated
-// resources cleanly.
 func New(mode Mode, storePath string) (plugin.NetworkInterface, error) {
 	if mode != ModeTAP {
 		return nil, fmt.Errorf("unspported mode: %q", mode)

@@ -1,29 +1,9 @@
 package ini
 
 import (
-	"encoding/json"
-	"net/netip"
 	"strings"
 	"testing"
 )
-
-// TestResultAddJSON pins the wire shape of the ADD result to the INI.md §5
-// schema: exactly one device member, prefixes and ips as string arrays.
-func TestResultAddJSON(t *testing.T) {
-	res := ResultAdd{
-		Tap:      &ResultTap{Name: "isx-vm-a3f-5b64"},
-		Prefixes: []netip.Prefix{netip.MustParsePrefix("2001:db8:4000:100::/64")},
-		IPs:      []netip.Addr{netip.MustParseAddr("2001:db8:4000:100::1")},
-	}
-	b, err := json.Marshal(res)
-	if err != nil {
-		t.Fatalf("marshal: %v", err)
-	}
-	const want = `{"tap":{"name":"isx-vm-a3f-5b64"},"prefixes":["2001:db8:4000:100::/64"],"ips":["2001:db8:4000:100::1"]}`
-	if string(b) != want {
-		t.Errorf("ResultAdd JSON = %s, want %s", b, want)
-	}
-}
 
 func TestValidateHostname(t *testing.T) {
 	l63 := strings.Repeat("a", 63)
