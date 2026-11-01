@@ -2,6 +2,7 @@ package store
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -76,7 +77,8 @@ func (s *VirtualFunction) Allocate(name string) (vf string, rep string, err erro
 	if err != nil {
 		return "", "", err
 	}
-	defer s.unlock(true)
+	changed := false
+	defer func() { err = errors.Join(err, s.unlock(changed)) }()
 
 	for _, vf := range s.Data.Allocated {
 		if vf.Name == name {
@@ -99,6 +101,7 @@ func (s *VirtualFunction) Allocate(name string) (vf string, rep string, err erro
 		Address:     vfAddr,
 		Representor: rep,
 	})
+	changed = true
 
 	return vfAddr, rep, nil
 }
@@ -108,13 +111,18 @@ func (s *VirtualFunction) Free(name string) error {
 	if err != nil {
 		return err
 	}
-	defer s.unlock(true)
 
+	changed := false
 	s.Data.Allocated = slices.DeleteFunc(s.Data.Allocated, func(e virtualFunction) bool {
-		return e.Name == name
+		if e.Name == name {
+			changed = true
+			return true
+		} else {
+			return false
+		}
 	})
 
-	return nil
+	return s.unlock(changed)
 }
 
 func (s *VirtualFunction) Get(name string) (vf string, rep string, err error) {

@@ -36,8 +36,8 @@ type DHCP6Server struct {
 	store *store.PrefixStore
 }
 
-func NewDHCP6Server() (*DHCP6Server, error) {
-	store, err := store.LoadPrefix(store.PrefixPath())
+func NewDHCP6Server(storePath string, dnsServers []netip.Addr) (*DHCP6Server, error) {
+	store, err := store.LoadPrefix(storePath)
 	if err != nil {
 		return nil, err
 	}
@@ -49,8 +49,9 @@ func NewDHCP6Server() (*DHCP6Server, error) {
 	}
 
 	return &DHCP6Server{
-		servers: make(map[string]*server6.Server),
-		store:   store,
+		DNSServers: dnsServers,
+		servers:    make(map[string]*server6.Server),
+		store:      store,
 	}, nil
 }
 
@@ -145,15 +146,7 @@ func (s *DHCP6Server) handle(link string, conn net.PacketConn, peer net.Addr, m 
 		return
 	}
 
-	// Concurrent handlers each need their own store instance as each store
-	// instance is not safe for concurrent use.
-	prefixStore, err := store.LoadPrefix(store.PrefixPath())
-	if err != nil {
-		slog.Error("unable to load prefix store", "link", link, "peer", peer, "error", err)
-		return
-	}
-
-	rec, err := prefixStore.Get(link)
+	rec, err := s.store.Get(link)
 	if err != nil {
 		slog.Error("unable to retrieve prefix for link", "link", link, "peer", peer, "error", err)
 		return

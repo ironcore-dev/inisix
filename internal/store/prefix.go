@@ -3,6 +3,7 @@ package store
 import (
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"net/netip"
@@ -100,14 +101,14 @@ type prefixState struct {
 // Allocate a prefix from the range of available prefixes. Idempotent, multiple
 // calls for the same name will return the same prefix, updating the announced
 // hostname of an existing allocation.
-func (s *PrefixStore) Allocate(name, hostname string) (netip.Prefix, error) {
-	err := s.lock(true)
+func (s *PrefixStore) Allocate(name, hostname string) (p netip.Prefix, err error) {
+	err = s.lock(true)
 	if err != nil {
 		return netip.Prefix{}, err
 	}
-	defer s.unlock(true)
+	defer func() { err = errors.Join(err, s.unlock(true)) }()
 
-	p, err := s.Data.allocate(name, hostname)
+	p, err = s.Data.allocate(name, hostname)
 	if err != nil {
 		return netip.Prefix{}, err
 	}
@@ -120,13 +121,18 @@ func (s *PrefixStore) Free(name string) error {
 	if err != nil {
 		return err
 	}
-	defer s.unlock(true)
 
+	changed := false
 	s.Data.Prefixes = slices.DeleteFunc(s.Data.Prefixes, func(e Prefix) bool {
-		return e.Link == name
+		if e.Link == name {
+			changed = true
+			return true
+		} else {
+			return false
+		}
 	})
 
-	return nil
+	return s.unlock(changed)
 }
 
 // Get returns the allocation record of the given name, or nil if no such

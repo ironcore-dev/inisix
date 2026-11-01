@@ -27,7 +27,7 @@ import (
 // existing state.
 func Add(path string, cmd ini.CmdAdd) (res ini.ResultAdd, err error) {
 	name := tapName(cmd.Name)
-	// 1. Allocate the delegated prefix. Allocation is idempotent per name,
+	// Allocate the delegated prefix. Allocation is idempotent per name,
 	// so a repeated ADD reports the prefix of the existing attachment and a
 	// leftover allocation from a previously failed ADD is reused.
 	prefixStore, err := store.LoadPrefix(path)
@@ -61,7 +61,7 @@ func Add(path string, cmd ini.CmdAdd) (res ini.ResultAdd, err error) {
 		return ini.ResultAdd{}, err
 	}
 
-	// 3. Ensure routing is set up.
+	// Ensure routing is set up.
 	err = netlink.RouteAdd(&netlink.Route{
 		// TODO: we need a netlink library that uses netip.
 		Dst: &net.IPNet{

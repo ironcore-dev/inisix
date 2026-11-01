@@ -4,7 +4,6 @@ package tap
 
 import (
 	"errors"
-	"os"
 
 	"go.moehl.dev/ironcore/inisix/ini"
 	"go.moehl.dev/ironcore/inisix/internal/store"
@@ -34,12 +33,8 @@ func Del(path string, cmd ini.CmdDel) error {
 		}
 	}
 
-	// 2. Free the delegated prefix. A missing store means nothing was ever
-	// provisioned on this host, so nothing needs freeing.
+	// 2. Free the delegated prefix.
 	store, err := store.LoadPrefix(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
 	if err != nil {
 		return err
 	}

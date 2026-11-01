@@ -37,9 +37,6 @@ func TestMisuseSentinels(t *testing.T) {
 	if err := s.lock(true); err != nil {
 		t.Fatalf("lock: %v", err)
 	}
-	if err := s.lock(true); !errors.Is(err, ErrAlreadyLocked) {
-		t.Errorf("double lock = %v, want ErrAlreadyLocked", err)
-	}
 	if err := s.unlock(true); err != nil {
 		t.Fatalf("unlock: %v", err)
 	}

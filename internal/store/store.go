@@ -13,10 +13,6 @@ import (
 // ErrNotLocked is the error returned by Unlock when the Store is not locked.
 var ErrNotLocked = errors.New("flock: not locked")
 
-// ErrAlreadyLocked is the error returned by Lock when the flock is
-// already held by this object.
-var ErrAlreadyLocked = errors.New("flock: already locked")
-
 type Store[T any] struct {
 	Path     string
 	Data     *T
@@ -34,39 +30,36 @@ func NewStore[T any](path string) (*Store[T], error) {
 
 func (s *Store[T]) lock(write bool) (err error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	defer func() {
+		if err != nil {
+			s.abort()
+		}
+	}()
 
-	if s.file != nil {
-		return ErrAlreadyLocked
-	}
-
-	var flags, how int
+	var flags int
 	if write {
-		flags, how = os.O_RDWR, syscall.LOCK_EX
+		flags = os.O_RDWR
 	} else {
-		flags, how = os.O_RDONLY, syscall.LOCK_SH
+		flags = os.O_RDONLY
 	}
 
-	f, err := os.OpenFile(s.Path, flags, 0o660)
+	s.file, err = os.OpenFile(s.Path, flags, 0o660)
 	if err != nil {
 		return fmt.Errorf("flock %s: lock: %w", s.Path, err)
 	}
 
 	for {
-		err = syscall.Flock(int(f.Fd()), how)
+		err = syscall.Flock(int(s.file.Fd()), syscall.LOCK_EX)
 		if !errors.Is(err, syscall.EINTR) {
 			break
 		}
 	}
 	if err != nil {
-		_ = f.Close()
 		return fmt.Errorf("flock %s: lock: %w", s.Path, err)
 	}
 
-	s.file = f
 	s.Data = new(T)
-	if err := json.NewDecoder(f).Decode(s.Data); err != nil {
-		s.abort()
+	if err := json.NewDecoder(s.file).Decode(s.Data); err != nil {
 		return fmt.Errorf("store %s: load: %w", s.Path, err)
 	}
 	if s.Validate == nil {
@@ -75,7 +68,6 @@ func (s *Store[T]) lock(write bool) (err error) {
 
 	err = s.Validate(s.Data)
 	if err != nil {
-		s.abort()
 		return fmt.Errorf("store %s: load: %w", s.Path, err)
 	}
 
@@ -84,19 +76,20 @@ func (s *Store[T]) lock(write bool) (err error) {
 
 // abort releases the flock and fd after a failed load inside lock. Unlike
 // unlock it writes nothing back: partial or corrupt on-disk state stays
-// exactly as found for the operator to inspect.
+// exactly as found for the operator to inspect. It must only be called while
+// holding s.mu which it will then release.
 func (s *Store[T]) abort() {
 	f := s.file
 	s.file = nil
 	s.Data = nil
-	_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
-	_ = f.Close()
+	if f != nil {
+		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+		_ = f.Close()
+	}
+	s.mu.Unlock()
 }
 
 func (s *Store[T]) unlock(modified bool) (err error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
 	if s.file == nil {
 		return ErrNotLocked
 	}
@@ -107,7 +100,10 @@ func (s *Store[T]) unlock(modified bool) (err error) {
 	s.Data = nil
 
 	defer func() {
+		// Closing the file release the lock associated with the file
+		// descriptor.
 		err = errors.Join(err, f.Close())
+		s.mu.Unlock()
 	}()
 
 	if !modified {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"time"
 
 	"go.moehl.dev/ironcore/inisix/ini"
@@ -76,7 +77,10 @@ func (p *Plugin) Start(ctx context.Context) error {
 
 	var out []chan struct{}
 
-	dhcp6Server, err := NewDHCP6Server()
+	dhcp6Server, err := NewDHCP6Server(p.storePath, []netip.Addr{
+		netip.MustParseAddr("2001:4860:4860::6464"),
+		netip.MustParseAddr("2001:4860:4860::64"),
+	})
 	if err != nil {
 		return err
 	}

@@ -81,7 +81,7 @@ func Main() error {
 	var out []chan struct{}
 
 	if !disableDHCP {
-		dhcp6Server, err := inisix.NewDHCP6Server()
+		dhcp6Server, err := inisix.NewDHCP6Server(store.PrefixPath(), dnsServers)
 		if err != nil {
 			return err
 		}
