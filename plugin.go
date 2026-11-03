@@ -131,8 +131,10 @@ func (p *Plugin) Apply(ctx context.Context, spec *plugin.NetworkInterfaceSpec, m
 	}
 
 	status := plugin.NetworkInterfaceStatus{
-		Handle: res.Handle,
-		State:  plugin.NetworkInterfaceStateReady,
+		Handle:   res.Handle,
+		State:    plugin.NetworkInterfaceStateReady,
+		Prefixes: res.Prefixes,
+		Ips:      res.IPs,
 		TAP: &plugin.TAP{
 			Name: res.Tap.Name,
 		},
