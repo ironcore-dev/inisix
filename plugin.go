@@ -16,10 +16,11 @@ import (
 )
 
 type Plugin struct {
-	storePath string
+	storePath  string
+	dnsServers []netip.Addr
 }
 
-func New(storePath string) (plugin.NetworkInterface, error) {
+func New(storePath string, dnsServers []netip.Addr) (plugin.NetworkInterface, error) {
 	s, err := store.LoadPrefix(storePath)
 	if err != nil {
 		return nil, err
@@ -32,7 +33,8 @@ func New(storePath string) (plugin.NetworkInterface, error) {
 	}
 
 	p := &Plugin{
-		storePath: storePath,
+		storePath:  storePath,
+		dnsServers: dnsServers,
 	}
 
 	return p, nil
@@ -77,10 +79,7 @@ func (p *Plugin) Start(ctx context.Context) error {
 
 	var out []chan struct{}
 
-	dhcp6Server, err := NewDHCP6Server(p.storePath, []netip.Addr{
-		netip.MustParseAddr("2001:4860:4860::6464"),
-		netip.MustParseAddr("2001:4860:4860::64"),
-	})
+	dhcp6Server, err := NewDHCP6Server(p.storePath, p.dnsServers)
 	if err != nil {
 		return err
 	}
