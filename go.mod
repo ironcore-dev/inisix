@@ -5,7 +5,7 @@ go 1.26.5
 require (
 	github.com/google/nftables v0.3.0
 	github.com/insomniacslk/dhcp v0.0.0-20241203100832-a481575ed0ef
-	github.com/ironcore-dev/provider-utils v0.0.0-20261030081920-c2209eb7bc56
+	github.com/ironcore-dev/provider-utils v0.0.0-20261113095258-df7ab8c6c646
 	github.com/vishvananda/netlink v1.3.2-0.20260803231012-156a440d85e5
 	golang.org/x/sys v0.49.0
 )
@@ -17,6 +17,6 @@ require (
 	github.com/pierrec/lz4/v4 v4.1.22 // indirect
 	github.com/u-root/uio v0.0.0-20240224005618-d2acac8f3701 // indirect
 	github.com/vishvananda/netns v0.0.5 // indirect
-	golang.org/x/net v0.58.0 // indirect
+	golang.org/x/net v0.60.0 // indirect
 	golang.org/x/sync v0.24.0 // indirect
 )
