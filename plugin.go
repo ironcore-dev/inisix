@@ -40,11 +40,7 @@ func New(storePath string, dnsServers []netip.Addr) (plugin.NetworkInterface, er
 	return p, nil
 }
 
-type NetworkInterfacePluginStarter interface {
-	Start(ctx context.Context) error
-}
-
-var _ NetworkInterfacePluginStarter = (*Plugin)(nil)
+var _ plugin.NetworkInterfaceStarter = (*Plugin)(nil)
 
 func (p *Plugin) Start(ctx context.Context) error {
 	ticker := time.NewTicker(time.Minute)
