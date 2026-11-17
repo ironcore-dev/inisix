@@ -57,7 +57,7 @@ func CreatePrefix(path string, prefix netip.Prefix, size int) (*PrefixStore, err
 	// Operating on the file directly without holdind the lock is unsafe, but
 	// since we are just now creating it we are guranteed to be the only ones
 	// using it.
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_RDWR, 0o600)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_RDWR, 0o660)
 	if err != nil {
 		return nil, err
 	}
