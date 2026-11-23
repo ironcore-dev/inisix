@@ -10,10 +10,10 @@ import (
 	"syscall"
 	"time"
 
-	"go.moehl.dev/ironcore/inisix"
-	"go.moehl.dev/ironcore/inisix/internal/acl"
-	"go.moehl.dev/ironcore/inisix/internal/inotify"
-	"go.moehl.dev/ironcore/inisix/internal/store"
+	"github.com/ironcore-dev/inisix"
+	"github.com/ironcore-dev/inisix/internal/acl"
+	"github.com/ironcore-dev/inisix/internal/inotify"
+	"github.com/ironcore-dev/inisix/internal/store"
 )
 
 func main() {

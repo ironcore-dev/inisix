@@ -1,4 +1,4 @@
-module go.moehl.dev/ironcore/inisix
+module github.com/ironcore-dev/inisix
 
 go 1.26.5
 

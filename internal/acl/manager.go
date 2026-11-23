@@ -7,7 +7,7 @@ import (
 	"slices"
 
 	"github.com/google/nftables"
-	"go.moehl.dev/ironcore/inisix/internal/store"
+	"github.com/ironcore-dev/inisix/internal/store"
 )
 
 type Manager struct {

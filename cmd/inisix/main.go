@@ -15,9 +15,9 @@ import (
 	"regexp"
 	"strconv"
 
-	"go.moehl.dev/ironcore/inisix/ini"
-	"go.moehl.dev/ironcore/inisix/internal/store"
-	"go.moehl.dev/ironcore/inisix/internal/tap"
+	"github.com/ironcore-dev/inisix/ini"
+	"github.com/ironcore-dev/inisix/internal/store"
+	"github.com/ironcore-dev/inisix/internal/tap"
 )
 
 // nameRE is the attachment name grammar of INI.md §3.

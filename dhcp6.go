@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"go.moehl.dev/ironcore/inisix/internal/store"
+	"github.com/ironcore-dev/inisix/internal/store"
 
 	"github.com/insomniacslk/dhcp/dhcpv6"
 	"github.com/insomniacslk/dhcp/dhcpv6/server6"

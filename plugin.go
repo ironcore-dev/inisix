@@ -7,10 +7,10 @@ import (
 	"net/netip"
 	"time"
 
-	"go.moehl.dev/ironcore/inisix/ini"
-	"go.moehl.dev/ironcore/inisix/internal/inotify"
-	"go.moehl.dev/ironcore/inisix/internal/store"
-	"go.moehl.dev/ironcore/inisix/internal/tap"
+	"github.com/ironcore-dev/inisix/ini"
+	"github.com/ironcore-dev/inisix/internal/inotify"
+	"github.com/ironcore-dev/inisix/internal/store"
+	"github.com/ironcore-dev/inisix/internal/tap"
 
 	"github.com/ironcore-dev/provider-utils/plugin"
 )

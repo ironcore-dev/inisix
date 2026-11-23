@@ -10,8 +10,8 @@ import (
 	"os"
 	"syscall"
 
-	"go.moehl.dev/ironcore/inisix/ini"
-	"go.moehl.dev/ironcore/inisix/internal/store"
+	"github.com/ironcore-dev/inisix/ini"
+	"github.com/ironcore-dev/inisix/internal/store"
 
 	"github.com/vishvananda/netlink"
 )
