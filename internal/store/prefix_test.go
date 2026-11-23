@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 )
 
@@ -97,6 +98,10 @@ func TestPrefixAtPanicsOutOfBounds(t *testing.T) {
 // --- creation and validation ----------------------------------------------
 
 func TestCreatePrefixStore(t *testing.T) {
+	// OpenFile applies the process umask to the requested mode.
+	umask := syscall.Umask(0)
+	syscall.Umask(umask)
+
 	s, path := newTestStore(t, "fd00::/64", 112)
 	if s.Data.LastId != 1<<64-1 { // MaxUint64 sentinel
 		t.Errorf("virgin store LastId = %d, want MaxUint64", s.Data.LastId)
@@ -106,8 +111,9 @@ func TestCreatePrefixStore(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat: %v", err)
 	}
-	if perm := fi.Mode().Perm(); perm&0o077 != 0 {
-		t.Errorf("store file mode = %o, want no group/other access", perm)
+	wantPerm := os.FileMode(0o660 &^ umask)
+	if perm := fi.Mode().Perm(); perm != wantPerm {
+		t.Errorf("store file mode = %o, want %o", perm, wantPerm)
 	}
 
 	// Header round-trips through the file.
