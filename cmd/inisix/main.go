@@ -1,5 +1,8 @@
 //go:build linux
 
+// SPDX-FileCopyrightText: Contributors to the IronCore project
+// SPDX-License-Identifier: Apache-2.0
+
 // Command inisix is an INI (IronCore Network Interface) plugin, see INI.md.
 // A machine runtime invokes it with the INI_COMMAND environment variable
 // set, passing the attachment as a JSON object on stdin and receiving the

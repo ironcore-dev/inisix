@@ -1,0 +1,25 @@
+version = 1
+SPDX-PackageName = "inisix"
+SPDX-PackageSupplier = "IronCore authors <ospo@sap.com>"
+SPDX-PackageDownloadLocation = "https://github.com/ironcore-dev/inisix"
+
+[[annotations]]
+path = [
+    "go.mod",
+    "go.sum",
+    "scripts/lab.sh",
+    "REUSE.toml"
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "Contributors to the IronCore project"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = [
+    "AGENTS.md",
+    "docs/**",
+    "README.md"
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "Contributors to the IronCore project"
+SPDX-License-Identifier = "Apache-2.0"

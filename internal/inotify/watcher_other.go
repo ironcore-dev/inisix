@@ -1,5 +1,8 @@
 //go:build !linux
 
+// SPDX-FileCopyrightText: Contributors to the IronCore project
+// SPDX-License-Identifier: Apache-2.0
+
 package inotify
 
 // Op values mirror the Linux inotify ABI (fixed since 2.6): they exist so

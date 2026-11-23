@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Contributors to the IronCore project
+// SPDX-License-Identifier: Apache-2.0
+
 // Package inotify exposes Linux inotify(7) as a typed event stream: watches
 // on files or directories (the package does not distinguish), events carry
 // the watched path, the entry name for directory events, and the op mask.
