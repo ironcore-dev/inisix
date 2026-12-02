@@ -5,6 +5,7 @@ SPDX-PackageDownloadLocation = "https://github.com/ironcore-dev/inisix"
 
 [[annotations]]
 path = [
+    ".github/**",
     "go.mod",
     "go.sum",
     "scripts/lab.sh",
