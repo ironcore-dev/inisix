@@ -115,21 +115,27 @@ func ensureTap(c *nftables.Conn, name string, prefix netip.Prefix) error {
 
 	c.AddRule(&nftables.Rule{Table: t, Chain: ingress, Exprs: icmpAccept()})
 
-	c.SetAddElements(egressVmap, []nftables.SetElement{{
+	err = c.SetAddElements(egressVmap, []nftables.SetElement{{
 		Key: ifname(name),
 		VerdictData: &expr.Verdict{
 			Kind:  expr.VerdictJump,
 			Chain: egress.Name,
 		},
 	}})
+	if err != nil {
+		return err
+	}
 
-	c.SetAddElements(ingressVmap, []nftables.SetElement{{
+	err = c.SetAddElements(ingressVmap, []nftables.SetElement{{
 		Key: ifname(name),
 		VerdictData: &expr.Verdict{
 			Kind:  expr.VerdictJump,
 			Chain: ingress.Name,
 		},
 	}})
+	if err != nil {
+		return err
+	}
 
 	return c.Flush()
 }
@@ -174,7 +180,9 @@ func delSetKeys(c *nftables.Conn, name string, keys []string) error {
 		es = append(es, nftables.SetElement{Key: ifname(key)})
 	}
 
-	c.SetDeleteElements(s, es)
+	if err := c.SetDeleteElements(s, es); err != nil {
+		return err
+	}
 
 	return c.Flush()
 }

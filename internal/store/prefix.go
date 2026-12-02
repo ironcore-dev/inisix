@@ -38,8 +38,8 @@ func LoadPrefix(path string) (*PrefixStore, error) {
 	}, nil
 }
 
-func CreatePrefix(path string, prefix netip.Prefix, size int) (*PrefixStore, error) {
-	err := divisiblePrefixSize(prefix, size)
+func CreatePrefix(path string, prefix netip.Prefix, size int) (_ *PrefixStore, err error) {
+	err = divisiblePrefixSize(prefix, size)
 	if err != nil {
 		return nil, err
 	}
@@ -58,13 +58,13 @@ func CreatePrefix(path string, prefix netip.Prefix, size int) (*PrefixStore, err
 	}
 
 	// Operating on the file directly without holdind the lock is unsafe, but
-	// since we are just now creating it we are guranteed to be the only ones
+	// since we are just now creating it we are guaranteed to be the only ones
 	// using it.
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_RDWR, 0o660)
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer func() { err = errors.Join(err, f.Close()) }()
 
 	err = json.NewEncoder(f).Encode(p.Data)
 	if err != nil {
@@ -140,12 +140,12 @@ func (s *PrefixStore) Free(name string) error {
 
 // Get returns the allocation record of the given name, or nil if no such
 // allocation exists.
-func (s *PrefixStore) Get(name string) (*Prefix, error) {
-	err := s.lock(false)
+func (s *PrefixStore) Get(name string) (_ *Prefix, err error) {
+	err = s.lock(false)
 	if err != nil {
 		return nil, err
 	}
-	defer s.unlock(false)
+	defer func() { err = errors.Join(err, s.unlock(false)) }()
 
 	for _, p := range s.Data.Prefixes {
 		if p.Link == name {
@@ -156,12 +156,12 @@ func (s *PrefixStore) Get(name string) (*Prefix, error) {
 	return nil, nil
 }
 
-func (s *PrefixStore) Dump() ([]Prefix, error) {
-	err := s.lock(false)
+func (s *PrefixStore) Dump() (_ []Prefix, err error) {
+	err = s.lock(false)
 	if err != nil {
 		return nil, err
 	}
-	defer s.unlock(false)
+	defer func() { err = errors.Join(err, s.unlock(false)) }()
 
 	return slices.Clone(s.Data.Prefixes), nil
 }

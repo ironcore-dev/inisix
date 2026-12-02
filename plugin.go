@@ -67,7 +67,9 @@ func (p *Plugin) Start(ctx context.Context) error {
 				slog.Debug("processing ticker event")
 			case <-ctx.Done():
 				slog.Debug("context closed")
-				watch.Close()
+				if err := watch.Close(); err != nil {
+					slog.Error("failed to close watcher", "error", err)
+				}
 				ticker.Stop()
 				close(src)
 				return
@@ -76,7 +78,7 @@ func (p *Plugin) Start(ctx context.Context) error {
 		}
 	}()
 
-	var out []chan struct{}
+	out := make([]chan struct{}, 0, 1)
 
 	dhcp6Server, err := NewDHCP6Server(p.storePath, p.dnsServers)
 	if err != nil {
@@ -117,7 +119,11 @@ func (p *Plugin) Name() string {
 	return "inisix"
 }
 
-func (p *Plugin) Apply(ctx context.Context, spec *plugin.NetworkInterfaceSpec, machineID string) (*plugin.NetworkInterfaceStatus, error) {
+func (p *Plugin) Apply(
+	ctx context.Context,
+	spec *plugin.NetworkInterfaceSpec,
+	machineID string,
+) (*plugin.NetworkInterfaceStatus, error) {
 	cmd := ini.CmdAdd{
 		Name:     attachmentName(machineID, spec.Name),
 		Hostname: spec.Hostname,
@@ -162,7 +168,7 @@ func tee[T any](src chan T, dst []chan T) {
 	for ev := range src {
 		for _, c := range dst {
 			// Best-effort, if a consumer stalls, they won't receive the event.
-			// Since the downstream channels are buffered they are guranteed to
+			// Since the downstream channels are buffered they are guaranteed to
 			// anyway still have an outstanding event to reconcile.
 			select {
 			case c <- ev:

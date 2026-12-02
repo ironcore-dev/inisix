@@ -72,7 +72,9 @@ func Main() error {
 				slog.Debug("processing ticker event")
 			case <-ctx.Done():
 				slog.Debug("context closed")
-				watch.Close()
+				if err := watch.Close(); err != nil {
+					slog.Error("failed to close watcher", "error", err)
+				}
 				ticker.Stop()
 				close(src)
 				return
@@ -130,7 +132,7 @@ func tee[T any](src chan T, dst []chan T) {
 	for ev := range src {
 		for _, c := range dst {
 			// Best-effort, if a consumer stalls, they won't receive the event.
-			// Since the downstream channels are buffered they are guranteed to
+			// Since the downstream channels are buffered they are guaranteed to
 			// anyway still have an outstanding event to reconcile.
 			select {
 			case c <- ev:

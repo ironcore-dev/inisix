@@ -89,7 +89,9 @@ func TestSeparateInstancesSerialize(t *testing.T) {
 		if err != nil {
 			t.Fatalf("s2.lock() after s1.unlock() = %v, want nil", err)
 		}
-		defer s2.unlock(false)
+		if err := s2.unlock(false); err != nil {
+			t.Fatalf("unlock s2: %v", err)
+		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("s2.lock() did not complete after s1 released the flock")
 	}
@@ -161,9 +163,11 @@ func TestUnlockUnmodifiedSkipsWriteBack(t *testing.T) {
 	if err := s.lock(false); err != nil {
 		t.Fatalf("re-lock: %v", err)
 	}
-	defer s.unlock(false)
 	if s.Data.N != 1 {
 		t.Errorf("discarded mutation persisted: N = %d, want 1", s.Data.N)
+	}
+	if err := s.unlock(false); err != nil {
+		t.Fatalf("unlock: %v", err)
 	}
 }
 
@@ -171,7 +175,7 @@ func TestUnlockUnmodifiedSkipsWriteBack(t *testing.T) {
 // but must be left byte-identical on disk (and released — retrying must fail
 // identically instead of blocking on a leaked flock).
 func TestFailedLoadLeavesFileUntouched(t *testing.T) {
-	s, path := newTestDataStore(t, 1)
+	s, path := newTestDataStore(t, 2)
 
 	corrupt := []byte("{corrupt")
 	if err := os.WriteFile(path, corrupt, 0o600); err != nil {

@@ -37,7 +37,7 @@ func LoadVirtualFunction(path string) (*VirtualFunction, error) {
 	}, nil
 }
 
-func CreateVirtualFunction(path string, ifs []string) (*VirtualFunction, error) {
+func CreateVirtualFunction(path string, ifs []string) (_ *VirtualFunction, err error) {
 	vf := &VirtualFunction{
 		Store: Store[vfState]{
 			Path: path,
@@ -48,13 +48,13 @@ func CreateVirtualFunction(path string, ifs []string) (*VirtualFunction, error) 
 	}
 
 	// Operating on the file directly without holdind the lock is unsafe, but
-	// since we are just now creating it we are guranteed to be the only ones
+	// since we are just now creating it we are guaranteed to be the only ones
 	// using it.
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer func() { err = errors.Join(err, f.Close()) }()
 
 	err = json.NewEncoder(f).Encode(vf.Data)
 	if err != nil {
@@ -133,7 +133,7 @@ func (s *VirtualFunction) Get(name string) (vf string, rep string, err error) {
 	if err != nil {
 		return "", "", err
 	}
-	defer s.unlock(false)
+	defer func() { err = errors.Join(err, s.unlock(false)) }()
 
 	for _, vf := range s.Data.Allocated {
 		if vf.Name == name {

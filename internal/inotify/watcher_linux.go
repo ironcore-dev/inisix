@@ -59,7 +59,7 @@ func NewWatcher() (*Watcher, error) {
 	}
 	efd, err := unix.Eventfd(0, unix.EFD_CLOEXEC)
 	if err != nil {
-		unix.Close(fd)
+		_ = unix.Close(fd)
 		return nil, fmt.Errorf("inotify: init: %w", err)
 	}
 

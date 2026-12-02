@@ -18,18 +18,18 @@ type Manager struct {
 }
 
 func New() (*Manager, error) {
-	store, err := store.LoadPrefix(store.PrefixPath())
+	prefixStore, err := store.LoadPrefix(store.PrefixPath())
 	if err != nil {
 		return nil, err
 	}
 
-	_, err = store.Get("") // TODO: we need a Check function
+	_, err = prefixStore.Get("") // TODO: we need a Check function
 	if err != nil {
 		return nil, err
 	}
 
 	return &Manager{
-		store: store,
+		store: prefixStore,
 	}, nil
 }
 
@@ -75,6 +75,10 @@ func (m *Manager) Reconcile(ctx context.Context) {
 		excessKeys = append(excessKeys, ifname)
 	}
 	err = delSetKeys(c, "dispatch-egress", excessKeys)
+	if err != nil {
+		slog.Error("failed to delete stale keys", "set", "dispatch-egress", "error", err)
+		return
+	}
 
 	keys, err = listSet(c, "dispatch-ingress")
 	if err != nil {
@@ -91,10 +95,15 @@ func (m *Manager) Reconcile(ctx context.Context) {
 		excessKeys = append(excessKeys, ifname)
 	}
 	err = delSetKeys(c, "dispatch-ingress", excessKeys)
+	if err != nil {
+		slog.Error("failed to delete stale keys", "set", "dispatch-ingress", "error", err)
+		return
+	}
 
 	chains, err := listChains(c)
 	if err != nil {
 		slog.Error("failed to list chains", "error", err)
+		return
 	}
 
 	chains = slices.DeleteFunc(chains, func(c *nftables.Chain) bool {

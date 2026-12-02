@@ -41,7 +41,11 @@ func TestWatchRewriteInPlace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer w.Close()
+	t.Cleanup(func() {
+		if err := w.Close(); err != nil {
+			t.Errorf("close watcher: %v", err)
+		}
+	})
 	if err := w.Add(path, CloseWrite); err != nil {
 		t.Fatal(err)
 	}
@@ -51,8 +55,13 @@ func TestWatchRewriteInPlace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.WriteString(`{"n":2}`)
-	f.Close()
+	if _, err := f.WriteString(`{"n":2}`); err != nil {
+		_ = f.Close()
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
 
 	ev := await(t, w, func(e Event) bool { return e.Op&CloseWrite != 0 })
 	if ev.Path != path || ev.Name != "" {
@@ -67,7 +76,11 @@ func TestWatchDirectory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer w.Close()
+	t.Cleanup(func() {
+		if err := w.Close(); err != nil {
+			t.Errorf("close watcher: %v", err)
+		}
+	})
 	if err := w.Add(dir, CloseWrite|MovedTo); err != nil {
 		t.Fatal(err)
 	}
@@ -84,13 +97,19 @@ func TestWatchDirectory(t *testing.T) {
 
 func TestRemove(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "store.json")
-	os.WriteFile(path, []byte("{}"), 0o600)
+	if err := os.WriteFile(path, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 
 	w, err := NewWatcher()
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer w.Close()
+	t.Cleanup(func() {
+		if err := w.Close(); err != nil {
+			t.Errorf("close watcher: %v", err)
+		}
+	})
 
 	if err := w.Remove(path); err == nil {
 		t.Error("Remove of unwatched path: expected error, got nil")

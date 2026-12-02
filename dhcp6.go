@@ -28,7 +28,12 @@ const (
 	validLifetime     = 2 * time.Hour
 )
 
-var duid = &dhcpv6.DUIDUUID{UUID: [16]byte{0x0C, 0x1F, 0x07, 0x5D, 0x78, 0x44, 0x43, 0x51, 0xB9, 0x35, 0x21, 0xA9, 0xFB, 0x2D, 0x43, 0x1E}}
+var duid = &dhcpv6.DUIDUUID{
+	UUID: [16]byte{
+		0x0C, 0x1F, 0x07, 0x5D, 0x78, 0x44, 0x43, 0x51,
+		0xB9, 0x35, 0x21, 0xA9, 0xFB, 0x2D, 0x43, 0x1E,
+	},
+}
 
 type DHCP6Server struct {
 	DNSServers []netip.Addr
@@ -40,13 +45,13 @@ type DHCP6Server struct {
 }
 
 func NewDHCP6Server(storePath string, dnsServers []netip.Addr) (*DHCP6Server, error) {
-	store, err := store.LoadPrefix(storePath)
+	prefixStore, err := store.LoadPrefix(storePath)
 	if err != nil {
 		return nil, err
 	}
 
 	// Sanity check to ensure we can actually read from the store.
-	_, err = store.Get("")
+	_, err = prefixStore.Get("")
 	if err != nil {
 		return nil, err
 	}
@@ -54,7 +59,7 @@ func NewDHCP6Server(storePath string, dnsServers []netip.Addr) (*DHCP6Server, er
 	return &DHCP6Server{
 		DNSServers: dnsServers,
 		servers:    make(map[string]*server6.Server),
-		store:      store,
+		store:      prefixStore,
 	}, nil
 }
 
@@ -119,7 +124,7 @@ func (s *DHCP6Server) start(ctx context.Context, link string) error {
 
 	go func() {
 		<-ctx.Done()
-		srv.Close()
+		_ = srv.Close()
 	}()
 
 	go func() {

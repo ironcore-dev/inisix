@@ -455,7 +455,7 @@ func TestBindingAddr(t *testing.T) {
 // --- cross-process behavior (same machine, separate handles) ----------------
 
 func TestConcurrentAllocateDistinct(t *testing.T) {
-	_, path := newTestStore(t, "fd00::/64", 112)
+	_, path := newTestStore(t, "2001:db8::/64", 112)
 
 	const n = 16
 	var wg sync.WaitGroup

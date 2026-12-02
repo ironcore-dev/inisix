@@ -20,7 +20,7 @@ func ValidateHostname(hostname string) error {
 	if len(hostname) > 253 {
 		return fmt.Errorf("invalid hostname %q: longer than 253 octets", hostname)
 	}
-	for _, label := range strings.Split(hostname, ".") {
+	for label := range strings.SplitSeq(hostname, ".") {
 		if !labelRE.MatchString(label) {
 			return fmt.Errorf("invalid hostname %q: bad label %q", hostname, label)
 		}

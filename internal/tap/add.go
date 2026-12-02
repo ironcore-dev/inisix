@@ -49,7 +49,7 @@ func Add(path string, cmd ini.CmdAdd) (res ini.ResultAdd, err error) {
 		// converges on.
 		defer func() {
 			if err != nil {
-				netlink.LinkDel(link)
+				err = errors.Join(err, netlink.LinkDel(link))
 			}
 		}()
 	}

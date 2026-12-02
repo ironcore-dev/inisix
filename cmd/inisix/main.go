@@ -12,6 +12,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/netip"
 	"os"
@@ -52,9 +53,11 @@ func Main() (err error) {
 		// INI mode
 		err = protocol(os.Getenv("INI_COMMAND"))
 		if err != nil {
-			json.NewEncoder(os.Stdout).Encode(map[string]string{
+			if encodeErr := json.NewEncoder(os.Stdout).Encode(map[string]string{
 				"error": err.Error(),
-			})
+			}); encodeErr != nil {
+				return errors.Join(err, fmt.Errorf("write error response: %w", encodeErr))
+			}
 			return err
 		}
 
@@ -161,7 +164,7 @@ var bdfAddressRegexp = regexp.MustCompile(`^[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\
 
 func initVF(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("init vf: want <pf>...")
+		return fmt.Errorf("init vf: want at least one <pf>")
 	}
 	for _, bdf := range args {
 		if !bdfAddressRegexp.MatchString(bdf) {

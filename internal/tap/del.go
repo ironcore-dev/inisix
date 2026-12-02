@@ -30,17 +30,16 @@ func Del(path string, cmd ini.CmdDel) error {
 			return err
 		}
 	} else {
-		var notFound netlink.LinkNotFoundError
-		if !errors.As(err, &notFound) {
+		if _, ok := errors.AsType[netlink.LinkNotFoundError](err); !ok {
 			return err
 		}
 	}
 
 	// 2. Free the delegated prefix.
-	store, err := store.LoadPrefix(path)
+	prefixStore, err := store.LoadPrefix(path)
 	if err != nil {
 		return err
 	}
 
-	return store.Free(name)
+	return prefixStore.Free(name)
 }
