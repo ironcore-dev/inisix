@@ -8,6 +8,7 @@ path = [
     ".github/**",
     ".golangci.yml",
     "go.mod",
+    "CODEOWNERS",
     "go.sum",
     "scripts/lab.sh",
     "REUSE.toml"
