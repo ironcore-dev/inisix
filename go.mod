@@ -7,7 +7,7 @@ require (
 	github.com/insomniacslk/dhcp v0.0.0-20241203100832-a481575ed0ef
 	github.com/ironcore-dev/provider-utils v0.0.0-20261113095258-df7ab8c6c646
 	github.com/vishvananda/netlink v1.3.2-0.20260803231012-156a440d85e5
-	golang.org/x/sys v0.50.0
+	golang.org/x/sys v0.51.0
 )
 
 require (
